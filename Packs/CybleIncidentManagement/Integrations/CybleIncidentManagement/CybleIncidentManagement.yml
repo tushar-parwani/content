@@ -27,6 +27,91 @@ configuration:
   type: 8
   required: false
   section: Connect
+- display: Fetch incidents
+  name: isFetch
+  type: 8
+  required: false
+  section: Collect
+- display: Incident type
+  name: incidentType
+  type: 13
+  required: false
+  section: Collect
+- display: Incidents Fetch Interval
+  name: incidentFetchInterval
+  defaultvalue: '5'
+  type: 19
+  required: false
+  section: Collect
+- display: First fetch time
+  name: first_fetch
+  defaultvalue: 3 days
+  type: 0
+  required: false
+  additionalinfo: How far back the first fetch goes, for example "3 days" or "2026-11-01T00:00:00Z". Incidents published before this are not fetched.
+  section: Collect
+- display: Maximum incidents per fetch
+  name: max_fetch
+  defaultvalue: '50'
+  type: 0
+  required: false
+  additionalinfo: 1 to 200.
+  section: Collect
+- display: Statuses to fetch
+  name: fetch_status
+  defaultvalue: PUBLISHED,IN_PROGRESS
+  type: 16
+  options:
+  - PUBLISHED
+  - IN_PROGRESS
+  - CLOSED
+  required: false
+  additionalinfo: Checked when an incident is published. Incidents under review in Cyble are never fetched.
+  section: Collect
+- display: Severities to fetch
+  name: fetch_severity
+  type: 16
+  options:
+  - LOW
+  - MEDIUM
+  - HIGH
+  - CRITICAL
+  required: false
+  additionalinfo: Leave empty to fetch all severities.
+  section: Collect
+- display: Services to fetch
+  name: fetch_service
+  type: 0
+  required: false
+  additionalinfo: Comma-separated Vision services, for example darkweb_data_breaches. Leave empty to fetch all.
+  section: Collect
+  advanced: true
+- display: Incident Mirroring Direction
+  name: mirror_direction
+  defaultvalue: Incoming And Outgoing
+  type: 15
+  options:
+  - None
+  - Incoming
+  - Outgoing
+  - Incoming And Outgoing
+  required: false
+  additionalinfo: Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status changes to Vision.
+  section: Collect
+- display: Close the Cortex incident when it is closed in Cyble Vision
+  name: close_incident
+  defaultvalue: 'true'
+  type: 8
+  required: false
+  section: Collect
+  advanced: true
+- display: Close the Cyble Vision incident when it is closed in Cortex
+  name: close_out
+  defaultvalue: 'true'
+  type: 8
+  required: false
+  section: Collect
+  advanced: true
 description: Pull Cyble Vision incidents into Cortex and keep their status in sync with Vision.
 display: Cyble Incident Management
 name: CybleIncidentManagement
@@ -413,7 +498,33 @@ script:
     - contextPath: CybleIncidentManagement.Incident.alert_types
       description: Number of linked alerts per alert type.
       type: Unknown
+  - name: get-remote-data
+    description: Gets the latest data of a Cyble Vision incident, for incoming mirroring. Used by Cortex, not run by analysts.
+    arguments:
+    - name: id
+      description: The Vision incident ID.
+      required: true
+    - name: lastUpdate
+      description: Time of the last update. Only comments added after it are returned.
+      required: true
+      defaultValue: '0'
+  - name: get-modified-remote-data
+    description: Gets the IDs of incidents updated in Cyble Vision since the last update, for incoming mirroring. Used by Cortex, not run by analysts.
+    arguments:
+    - name: lastUpdate
+      description: Only incidents updated after this time are returned.
+      required: true
+  - name: update-remote-system
+    description: Sends a close or status change made in Cortex to Cyble Vision, for outgoing mirroring. Used by Cortex, not run by analysts.
+    arguments: []
+  - name: get-mapping-fields
+    description: Returns the Cyble Vision fields the outgoing mapper can set.
+    arguments: []
   script: '-'
+  isfetch: true
+  ismappable: true
+  isremotesyncin: true
+  isremotesyncout: true
   type: python
   subtype: python3
   dockerimage: demisto/python3:3.12.14.13495286

@@ -97,7 +97,8 @@ def test_list_incidents_command_flattens_and_filters(client, requests_mock):
     )
 
     body = requests_mock.last_request.json()
-    assert body["skip"] == 10 and body["take"] == 10
+    assert body["skip"] == 10
+    assert body["take"] == 10
     assert {"created_at": {"gte": "2026-11-01T00:00:00.000Z", "lte": "2026-11-02T00:00:00.000Z"}} in body["where"]["AND"]
     assert {"status": {"in": ["PUBLISHED", "IN_PROGRESS"]}} in body["where"]["AND"]
     assert {"severity": {"in": ["HIGH"]}} in body["where"]["AND"]
@@ -113,7 +114,8 @@ def test_list_incidents_created_from_only_sends_both_ends(client, requests_mock)
     list_incidents_command(client, {"created_from": "2026-11-01T00:00:00Z"})
 
     created = requests_mock.last_request.json()["where"]["AND"][0]["created_at"]
-    assert created["gte"] == "2026-11-01T00:00:00.000Z" and created["lte"].endswith("Z")
+    assert created["gte"] == "2026-11-01T00:00:00.000Z"
+    assert created["lte"].endswith("Z")
 
 
 def test_list_incidents_no_filters(client, requests_mock):
@@ -234,3 +236,263 @@ def test_update_incident_status_without_optional_fields(client, requests_mock):
 def test_update_incident_status_bad_status(client, status):
     with pytest.raises(Exception):
         update_incident_status_command(client, {"incident_id": "CY0001", "status": status})
+
+
+# ---------- fetch ----------
+
+import json  # noqa: E402
+
+from CommonServerPython import IncidentStatus  # noqa: E402
+from CybleIncidentManagement import (  # noqa: E402
+    fetch_incidents,
+    get_mapping_fields_command,
+    get_modified_remote_data_command,
+    get_remote_data_command,
+    update_remote_system_command,
+)
+
+FETCH_PARAMS = {"max_fetch": "2", "first_fetch": "2026-11-01T00:00:00Z", "mirror_direction": "Incoming And Outgoing"}
+
+
+def list_response(*incidents):
+    return {"success": True, "data": {"incidents": [{i["id"]: {"incidentInfo": i, "incidentAlertsInfo": {}}} for i in incidents]}}
+
+
+def incident(incident_id, reviewed_at, **extra):
+    return {"id": incident_id, "title": f"Title {incident_id}", "severity": "HIGH", "reviewed_at": reviewed_at, **extra}
+
+
+def test_fetch_first_run_window_and_filters(client, requests_mock, mocker):
+    """First run reads updated_at from first_fetch to now, published/in-progress only, and builds Cortex incidents."""
+    mocker.patch("CybleIncidentManagement.demisto.integrationInstance", return_value="inst1")
+    requests_mock.post(INCIDENTS_URL, json=list_response(incident("CY1", "2026-11-02T10:00:00.000Z")))
+
+    next_run, incidents = fetch_incidents(client, {**FETCH_PARAMS, "fetch_severity": "HIGH,CRITICAL"}, {})
+
+    where = requests_mock.last_request.json()["where"]["AND"]
+    assert where[0]["updated_at"]["gte"] == "2026-11-01T00:00:00.000Z"
+    assert {"status": {"in": ["PUBLISHED", "IN_PROGRESS"]}} in where
+    assert {"severity": {"in": ["HIGH", "CRITICAL"]}} in where
+    assert incidents[0]["name"] == "Title CY1"
+    assert incidents[0]["severity"] == 3
+    assert incidents[0]["occurred"] == "2026-11-02T10:00:00.000Z"
+    assert incidents[0]["dbotMirrorId"] == "CY1"
+    raw = json.loads(incidents[0]["rawJSON"])
+    assert raw["mirror_direction"] == "Both"
+    assert raw["mirror_instance"] == "inst1"
+    # Page not full: next run starts a new window at this window's end.
+    assert next_run["window_from"] == where[0]["updated_at"]["lte"]
+    assert "skip" not in next_run
+
+
+def test_fetch_skips_old_incidents_that_were_only_updated(client, requests_mock):
+    """An incident published before the window was fetched earlier; mirroring handles its updates."""
+    requests_mock.post(INCIDENTS_URL, json=list_response(incident("OLD", "2026-10-01T00:00:00.000Z")))
+
+    _, incidents = fetch_incidents(client, FETCH_PARAMS, {"window_from": "2026-11-20T00:00:00.000Z"})
+
+    assert incidents == []
+
+
+def test_fetch_full_page_continues_same_window(client, requests_mock):
+    requests_mock.post(
+        INCIDENTS_URL,
+        json=list_response(incident("CY1", "2026-11-20T00:01:00.000Z"), incident("CY2", "2026-11-20T00:02:00.000Z")),
+    )
+    last_run = {"window_from": "2026-11-20T00:00:00.000Z", "window_to": "2026-11-20T01:00:00.000Z", "skip": 2}
+
+    next_run, incidents = fetch_incidents(client, FETCH_PARAMS, last_run)
+
+    assert requests_mock.last_request.json()["skip"] == 2
+    assert len(incidents) == 2
+    assert next_run["window_from"] == "2026-11-20T00:00:00.000Z"
+    assert next_run["window_to"] == "2026-11-20T01:00:00.000Z"
+    assert next_run["skip"] == 4
+    assert set(next_run["seen_ids"]) == {"CY1", "CY2"}
+
+
+def test_fetch_boundary_incident_not_created_twice(client, requests_mock):
+    """Published just before the window start: taken once, then remembered."""
+    requests_mock.post(INCIDENTS_URL, json=list_response(incident("CY1", "2026-11-19T23:58:00.000Z")))
+    last_run = {"window_from": "2026-11-20T00:00:00.000Z", "window_to": "2026-11-20T00:01:00.000Z"}
+
+    next_run, first = fetch_incidents(client, FETCH_PARAMS, last_run)
+    # It comes back in the next window (updated again); the remembered id stops a second Cortex incident.
+    _, second = fetch_incidents(client, FETCH_PARAMS, {**next_run, "window_to": "2026-11-20T00:02:00.000Z"})
+
+    assert next_run["window_from"] == "2026-11-20T00:01:00.000Z"
+    assert len(first) == 1
+    assert second == []
+
+
+def test_fetch_seen_ids_are_pruned(client, requests_mock):
+    requests_mock.post(INCIDENTS_URL, json=list_response())
+    last_run = {"window_from": "2026-11-20T00:00:00.000Z", "seen_ids": {"OLD": "2026-11-01T00:00:00.000Z"}}
+
+    next_run, _ = fetch_incidents(client, FETCH_PARAMS, last_run)
+
+    assert next_run["seen_ids"] == {}
+
+
+def test_fetch_falls_back_to_created_at(client, requests_mock):
+    """Incidents created by the customer (not reviewed by Cyble) have no reviewed_at."""
+    requests_mock.post(INCIDENTS_URL, json=list_response(incident("CY1", None, created_at="2026-11-20T00:10:00.000Z")))
+
+    _, incidents = fetch_incidents(client, FETCH_PARAMS, {"window_from": "2026-11-20T00:00:00.000Z"})
+
+    assert incidents[0]["occurred"] == "2026-11-20T00:10:00.000Z"
+
+
+@pytest.mark.parametrize("params", [{"max_fetch": "0"}, {"max_fetch": "201"}, {"fetch_status": "UNDER_REVIEW"}])
+def test_fetch_bad_params(client, params):
+    with pytest.raises(Exception):
+        fetch_incidents(client, {**FETCH_PARAMS, **params}, {})
+
+
+# ---------- mirroring in ----------
+
+
+def test_get_modified_remote_data(client, requests_mock):
+    requests_mock.post(INCIDENTS_URL, json=list_response({"id": "CY1"}, {"id": "CY2"}))
+
+    result = get_modified_remote_data_command(client, {"lastUpdate": "2026-11-20T00:00:00Z"})
+
+    where = requests_mock.last_request.json()["where"]["AND"]
+    assert where[0]["updated_at"]["gte"] == "2026-11-20T00:00:00.000Z"
+    assert result.modified_incident_ids == ["CY1", "CY2"]
+
+
+DETAILS = {
+    "success": True,
+    "data": {
+        "incidentInfo": {**INFO, "status": "CLOSED", "resolution": "REMEDIATION_DONE"},
+        "incidentAlertsInfo": ALERTS_INFO,
+        "comments": [
+            {"created_at": "2026-11-19T00:00:00.000Z", "content": "old", "firstname": "A", "lastname": "B"},
+            {"created_at": "2026-11-21T00:00:00.000Z", "content": "new", "firstname": "A", "lastname": "B"},
+        ],
+        "attachments": [],
+    },
+}
+
+
+def test_get_remote_data_new_comments_and_close(client, requests_mock):
+    requests_mock.post(API + "/incident/details", json=DETAILS)
+
+    result = get_remote_data_command(client, {"id": "CY0001", "lastUpdate": "2026-11-20T00:00:00Z"}, {"close_incident": "true"})
+
+    assert result.mirrored_object["status"] == "CLOSED"
+    assert result.mirrored_object["services"] == {"leaked_credentials": 2}
+    notes, close = result.entries[:-1], result.entries[-1]
+    assert len(notes) == 1
+    assert "new" in notes[0]["Contents"]
+    assert "A B" in notes[0]["Contents"]
+    assert close["Contents"]["dbotIncidentClose"] is True
+    assert close["Contents"]["closeReason"] == "Resolved"
+
+
+def test_get_remote_data_no_close_when_disabled(client, requests_mock):
+    requests_mock.post(API + "/incident/details", json=DETAILS)
+
+    result = get_remote_data_command(client, {"id": "CY0001", "lastUpdate": "2026-11-22T00:00:00Z"}, {"close_incident": "false"})
+
+    assert result.entries == []
+
+
+# ---------- mirroring out ----------
+
+
+def details_with_status(status):
+    return {"success": True, "data": {"incidentInfo": {**INFO, "status": status}}}
+
+
+def test_update_remote_system_close(client, requests_mock):
+    requests_mock.post(API + "/incident/details", json=details_with_status("IN_PROGRESS"))
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    remote_id = update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.DONE,
+            "delta": {"closeReason": "Resolved", "closeNotes": "Password reset"},
+            "data": {},
+        },
+        {"close_out": "true"},
+    )
+
+    assert remote_id == "CY0001"
+    assert update.last_request.json() == {
+        "incidentId": "CY0001",
+        "status": "CLOSED",
+        "reason": "Password reset",
+        "resolution": "REMEDIATION_DONE",
+    }
+
+
+def test_update_remote_system_close_false_positive(client, requests_mock):
+    requests_mock.post(API + "/incident/details", json=details_with_status("PUBLISHED"))
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.DONE,
+            "delta": {"closeReason": "False Positive"},
+        },
+        {"close_out": "true"},
+    )
+
+    assert update.last_request.json()["resolution"] == "REMEDIATION_NOT_REQUIRED"
+
+
+def test_update_remote_system_skips_when_already_closed(client, requests_mock):
+    """A close that came from Vision is not sent back."""
+    requests_mock.post(API + "/incident/details", json=details_with_status("CLOSED"))
+    update = requests_mock.put(API + "/incident/status", json={})
+
+    update_remote_system_command(
+        client,
+        {"remoteId": "CY0001", "incidentChanged": True, "status": IncidentStatus.DONE, "delta": {}},
+        {"close_out": "true"},
+    )
+
+    assert not update.called
+
+
+def test_update_remote_system_status_from_mapper(client, requests_mock):
+    requests_mock.post(API + "/incident/details", json=details_with_status("PUBLISHED"))
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    update_remote_system_command(
+        client,
+        {"remoteId": "CY0001", "incidentChanged": True, "status": IncidentStatus.ACTIVE, "delta": {"status": "in_progress"}},
+        {"close_out": "true"},
+    )
+
+    assert update.last_request.json() == {"incidentId": "CY0001", "status": "IN_PROGRESS"}
+
+
+@pytest.mark.parametrize(
+    "args, params",
+    [
+        ({"remoteId": "CY0001", "incidentChanged": False, "status": IncidentStatus.DONE, "delta": {}}, {"close_out": "true"}),
+        ({"remoteId": "CY0001", "incidentChanged": True, "status": IncidentStatus.DONE, "delta": {}}, {"close_out": "false"}),
+        ({"remoteId": "CY0001", "incidentChanged": True, "status": IncidentStatus.ACTIVE, "delta": {"owner": "x"}}, {}),
+    ],
+)
+def test_update_remote_system_nothing_to_send(client, requests_mock, args, params):
+    details = requests_mock.post(API + "/incident/details", json={})
+    update = requests_mock.put(API + "/incident/status", json={})
+
+    assert update_remote_system_command(client, args, params) == "CY0001"
+    assert not details.called
+    assert not update.called
+
+
+def test_get_mapping_fields():
+    fields = get_mapping_fields_command().extract_mapping()
+    assert set(fields["Cyble Incident"]) == {"status", "resolution"}

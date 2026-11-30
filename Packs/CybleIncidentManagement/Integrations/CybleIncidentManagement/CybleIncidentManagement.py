@@ -327,6 +327,243 @@ def update_incident_status_command(client: Client, args: dict) -> CommandResults
     )
 
 
+""" FETCH """
+
+# Cortex severity for each Vision severity.
+SEVERITY_TO_CORTEX = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+FETCH_STATUSES = ["PUBLISHED", "IN_PROGRESS", "CLOSED"]
+MAX_FETCH = 200
+# Publishing sets updated_at a moment after reviewed_at, so an incident published right before the end of
+# one window can show up in the next window. Incidents published this long before a window are still taken,
+# and the ids remembered from earlier runs stop them being created twice.
+BOUNDARY_SLACK = timedelta(minutes=5)
+
+MIRROR_DIRECTIONS = {"None": None, "Incoming": "In", "Outgoing": "Out", "Incoming And Outgoing": "Both"}
+
+
+def api_time(value: str) -> datetime:
+    """An API time (2026-11-25T11:24:00.980Z) as an aware UTC datetime."""
+    return datetime.strptime(value.replace("Z", "+0000"), "%Y-%m-%dT%H:%M:%S.%f%z")
+
+
+def parse_api_time(value: str | None) -> datetime | None:
+    return api_time(value) if value else None
+
+
+def required_date(value: Any, name: str) -> datetime:
+    parsed = parse_date_arg(value, name)
+    if not parsed:
+        raise DemistoException(f"{name} is required.")
+    return parsed
+
+
+def publish_time(incident: dict) -> datetime | None:
+    """When the customer could first see the incident: reviewed_at (set when Cyble publishes), else created_at."""
+    return parse_api_time(incident.get("reviewed_at") or incident.get("created_at"))
+
+
+def fetch_filters(params: dict) -> list[dict]:
+    """The where conditions from the instance's fetch settings. UNDER_REVIEW (unpublished) is never fetched."""
+    statuses = choice_list(params.get("fetch_status"), FETCH_STATUSES, "fetch status") or ["PUBLISHED", "IN_PROGRESS"]
+    conditions: list[dict] = [{"status": {"in": statuses}}]
+    severities = choice_list(params.get("fetch_severity"), SEVERITIES, "fetch severity")
+    if severities:
+        conditions.append({"severity": {"in": severities}})
+    services = argToList(params.get("fetch_service"))
+    if services:
+        conditions.append({"service": {"in": services}})
+    return conditions
+
+
+def mirror_fields(params: dict) -> dict:
+    """Fields Cortex reads from a fetched incident to set up mirroring with this instance."""
+    return {
+        "mirror_direction": MIRROR_DIRECTIONS.get(params.get("mirror_direction") or "None"),
+        "mirror_instance": demisto.integrationInstance(),
+    }
+
+
+def to_cortex_incident(incident: dict, params: dict) -> dict:
+    occurred = publish_time(incident)
+    return {
+        "name": incident.get("title") or incident.get("id"),
+        "occurred": to_api_time(occurred) if occurred else None,
+        "severity": SEVERITY_TO_CORTEX.get(incident.get("severity") or "", 0),
+        "dbotMirrorId": incident.get("id"),
+        "rawJSON": json.dumps({**incident, **mirror_fields(params)}),
+    }
+
+
+def fetch_incidents(client: Client, params: dict, last_run: dict) -> tuple[dict, list[dict]]:
+    """Incidents updated since the last run that were published since then.
+
+    Each run reads one page of a time window [window_from, window_to] on updated_at. When a page is full,
+    the next run reads the next page of the same window; when it is not, the next window starts at window_to.
+    An incident is new when it was published inside the window. Older ones that were only updated
+    (status, comments) are already in Cortex and are kept in sync by mirroring.
+    """
+    max_fetch = arg_to_number(params.get("max_fetch"), arg_name="max_fetch") or 50
+    if not 1 <= max_fetch <= MAX_FETCH:
+        raise DemistoException(f"Maximum incidents per fetch must be between 1 and {MAX_FETCH}.")
+
+    window_from = last_run.get("window_from")
+    if not window_from:
+        window_from = to_api_time(required_date(params.get("first_fetch") or "3 days", "first_fetch"))
+    window_to = last_run.get("window_to") or to_api_time(datetime.now(timezone.utc))
+    skip = last_run.get("skip", 0)
+    seen: dict = last_run.get("seen_ids", {})
+
+    where = {"AND": [{"updated_at": {"gte": window_from, "lte": window_to}}, *fetch_filters(params)]}
+    response = client.list_incidents(where=where, select=INCIDENT_SELECT, skip=skip, take=max_fetch)
+    page, _ = parse_incident_list(response)
+
+    oldest_new = api_time(window_from) - BOUNDARY_SLACK
+    incidents = []
+    for incident in page:
+        published = publish_time(incident)
+        if incident.get("id") in seen or not published or published < oldest_new:
+            continue
+        seen[incident["id"]] = to_api_time(published)
+        incidents.append(to_cortex_incident(incident, params))
+
+    if len(page) == max_fetch:
+        next_run = {"window_from": window_from, "window_to": window_to, "skip": skip + max_fetch}
+    else:
+        next_run = {"window_from": window_to}
+    # Only ids published near the next window's start can come back as duplicates.
+    keep_after = api_time(next_run["window_from"]) - 2 * BOUNDARY_SLACK
+    next_run["seen_ids"] = {i: t for i, t in seen.items() if api_time(t) >= keep_after}
+
+    demisto.debug(f"Fetched {len(incidents)} new of {len(page)} updated incidents; next run {next_run}")
+    return next_run, incidents
+
+
+""" MIRRORING """
+
+# Cortex close reason for each Vision resolution, and back.
+RESOLUTION_TO_CLOSE_REASON = {"REMEDIATION_DONE": "Resolved", "REMEDIATION_NOT_REQUIRED": "Other"}
+MAX_MODIFIED_PAGES = 5
+
+
+def get_modified_remote_data_command(client: Client, args: dict) -> GetModifiedRemoteDataResponse:
+    """IDs of incidents updated in Vision since Cortex last asked."""
+    last_update = required_date(GetModifiedRemoteDataArgs(args).last_update, "lastUpdate")
+    where = {
+        "AND": [
+            {"updated_at": {"gte": to_api_time(last_update), "lte": to_api_time(datetime.now(timezone.utc))}},
+            {"status": {"in": FETCH_STATUSES}},
+        ]
+    }
+    ids: list[str] = []
+    for page in range(MAX_MODIFIED_PAGES):
+        response = client.list_incidents(where=where, select=TEST_SELECT, skip=page * MAX_PAGE_SIZE, take=MAX_PAGE_SIZE)
+        incidents, _ = parse_incident_list(response)
+        ids.extend(i["id"] for i in incidents if i.get("id"))
+        if len(incidents) < MAX_PAGE_SIZE:
+            break
+    demisto.debug(f"{len(ids)} incidents modified in Vision since {last_update}")
+    return GetModifiedRemoteDataResponse(ids)
+
+
+def comment_entries(comments: list[dict], since: datetime | None) -> list[dict]:
+    """Vision comments added after `since`, as war room notes. Comments have no id, so time is what tells new ones."""
+    entries = []
+    for comment in sorted(comments, key=lambda c: c.get("created_at") or ""):
+        created = parse_api_time(comment.get("created_at"))
+        if since and created and created <= since:
+            continue
+        author = f"{comment.get('firstname') or ''} {comment.get('lastname') or ''}".strip() or "Cyble Vision"
+        entries.append(
+            {
+                "Type": EntryType.NOTE,
+                "ContentsFormat": EntryFormat.MARKDOWN,
+                "Contents": f"**{author}** commented in Cyble Vision ({comment.get('created_at')}):\n\n{comment.get('content')}",
+                "Note": True,
+            }
+        )
+    return entries
+
+
+def close_entry(incident: dict) -> dict:
+    resolution = incident.get("resolution") or ""
+    return {
+        "Type": EntryType.NOTE,
+        "ContentsFormat": EntryFormat.JSON,
+        "Contents": {
+            "dbotIncidentClose": True,
+            "closeReason": RESOLUTION_TO_CLOSE_REASON.get(resolution, "Other"),
+            "closeNotes": f"Closed in Cyble Vision. Resolution: {resolution or 'none'}.",
+        },
+    }
+
+
+def get_remote_data_command(client: Client, args: dict, params: dict) -> GetRemoteDataResponse:
+    """The latest copy of one Vision incident, its new comments, and a close entry when Vision closed it."""
+    remote_args = GetRemoteDataArgs(args)
+    incident_id = remote_args.remote_incident_id
+    since = parse_date_arg(remote_args.last_update, "lastUpdate")
+
+    data = client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {}
+    incident = flatten_incident(data)
+    incident["attachments"] = data.get("attachments") or []
+
+    entries = comment_entries(data.get("comments") or [], since)
+    if incident.get("status") == "CLOSED" and argToBoolean(params.get("close_incident", False)):
+        entries.append(close_entry(incident))
+
+    demisto.debug(f"Mirroring in incident {incident_id}: status {incident.get('status')}, {len(entries)} entries")
+    return GetRemoteDataResponse(mirrored_object=incident, entries=entries)
+
+
+def close_resolution(delta: dict, data: dict) -> str:
+    """Vision resolution for a Cortex close reason: Resolved means remediation was done."""
+    close_reason = delta.get("closeReason") or data.get("closeReason") or ""
+    return "REMEDIATION_DONE" if close_reason == "Resolved" else "REMEDIATION_NOT_REQUIRED"
+
+
+def update_remote_system_command(client: Client, args: dict, params: dict) -> str:
+    """Sends a Cortex close, or a status set through the outgoing mapper, to Vision.
+
+    Comments typed in Cortex are not sent: the API has no endpoint to add a comment.
+    """
+    parsed = UpdateRemoteSystemArgs(args)
+    incident_id = parsed.remote_incident_id
+    delta = parsed.delta or {}
+    data = parsed.data or {}
+    if not parsed.incident_changed:
+        return incident_id
+
+    status, resolution, reason = None, None, None
+    if parsed.inc_status == IncidentStatus.DONE and argToBoolean(params.get("close_out", False)):
+        status = "CLOSED"
+        resolution = close_resolution(delta, data)
+        reason = delta.get("closeNotes") or data.get("closeNotes") or "Closed in Cortex."
+    elif str(delta.get("status") or "").upper() in UPDATABLE_STATUSES:
+        status = str(delta["status"]).upper()
+        mapped_resolution = str(delta.get("resolution") or "").upper()
+        resolution = mapped_resolution if status == "CLOSED" and mapped_resolution in RESOLUTIONS else None
+    if not status:
+        return incident_id
+
+    # Skip when Vision already has this status, so a close mirrored in from Vision is not sent back.
+    current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {})
+    if current.get("status") == status:
+        demisto.debug(f"Incident {incident_id} is already {status} in Vision")
+        return incident_id
+
+    client.update_incident_status(incident_id, status=status, reason=reason, resolution=resolution)
+    demisto.debug(f"Set incident {incident_id} to {status} in Vision")
+    return incident_id
+
+
+def get_mapping_fields_command() -> GetMappingFieldsResponse:
+    """Vision fields the outgoing mapper can write."""
+    scheme = SchemeTypeMapping(type_name="Cyble Incident")
+    scheme.add_field("status", "New status: IN_PROGRESS or CLOSED.")
+    scheme.add_field("resolution", "Resolution when closing: REMEDIATION_DONE or REMEDIATION_NOT_REQUIRED.")
+    return GetMappingFieldsResponse([scheme])
+
+
 """ MAIN """
 
 
@@ -353,7 +590,22 @@ def main() -> None:  # pragma: no cover
         )
 
         if command == "test-module":
-            return_results(test_module(client))
+            result = test_module(client)
+            if result == "ok" and params.get("isFetch"):
+                fetch_incidents(client, params, {})  # checks the fetch settings too
+            return_results(result)
+        elif command == "fetch-incidents":
+            next_run, incidents = fetch_incidents(client, params, demisto.getLastRun())
+            demisto.setLastRun(next_run)
+            demisto.incidents(incidents)
+        elif command == "get-modified-remote-data":
+            return_results(get_modified_remote_data_command(client, args))
+        elif command == "get-remote-data":
+            return_results(get_remote_data_command(client, args, params))
+        elif command == "update-remote-system":
+            return_results(update_remote_system_command(client, args, params))
+        elif command == "get-mapping-fields":
+            return_results(get_mapping_fields_command())
         elif command in commands:
             return_results(commands[command](client, args))
         else:
