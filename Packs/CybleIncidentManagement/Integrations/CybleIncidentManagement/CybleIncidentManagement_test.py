@@ -271,13 +271,15 @@ def test_fetch_first_run_window_and_filters(client, requests_mock, mocker):
 
     where = requests_mock.last_request.json()["where"]["AND"]
     assert where[0]["updated_at"]["gte"] == "2026-11-01T00:00:00.000Z"
-    assert {"status": {"in": ["PUBLISHED", "IN_PROGRESS"]}} in where
+    assert {"status": {"in": ["OPEN", "PUBLISHED", "IN_PROGRESS"]}} in where
     assert {"severity": {"in": ["HIGH", "CRITICAL"]}} in where
     assert incidents[0]["name"] == "Title CY1"
     assert incidents[0]["severity"] == 3
     assert incidents[0]["occurred"] == "2026-11-02T10:00:00.000Z"
     assert incidents[0]["dbotMirrorId"] == "CY1"
     raw = json.loads(incidents[0]["rawJSON"])
+    assert raw["severity_score"] == 3
+    assert raw["published_at"] == "2026-11-02T10:00:00.000Z"
     assert raw["mirror_direction"] == "Both"
     assert raw["mirror_instance"] == "inst1"
     # Page not full: next run starts a new window at this window's end.
@@ -343,7 +345,16 @@ def test_fetch_falls_back_to_created_at(client, requests_mock):
     assert incidents[0]["occurred"] == "2026-11-20T00:10:00.000Z"
 
 
-@pytest.mark.parametrize("params", [{"max_fetch": "0"}, {"max_fetch": "201"}, {"fetch_status": "UNDER_REVIEW"}])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"max_fetch": "0"},
+        {"max_fetch": "201"},
+        {"fetch_status": "UNDER_REVIEW"},
+        {"fetch_status": "DRAFT"},
+        {"fetch_status": "REJECTED"},
+    ],
+)
 def test_fetch_bad_params(client, params):
     with pytest.raises(Exception):
         fetch_incidents(client, {**FETCH_PARAMS, **params}, {})
@@ -383,6 +394,8 @@ def test_get_remote_data_new_comments_and_close(client, requests_mock):
 
     assert result.mirrored_object["status"] == "CLOSED"
     assert result.mirrored_object["services"] == {"leaked_credentials": 2}
+    assert result.mirrored_object["service_names"] == ["leaked_credentials"]
+    assert result.mirrored_object["alert_type_names"] == ["darkweb_intelligence"]
     notes, close = result.entries[:-1], result.entries[-1]
     assert len(notes) == 1
     assert "new" in notes[0]["Contents"]

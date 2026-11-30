@@ -1,0 +1,35 @@
+{
+    "id": "incident_cybleimresolution",
+    "version": -1,
+    "name": "Cyble IM Resolution",
+    "ownerOnly": false,
+    "description": "Resolution of the incident in Cyble Vision when closed.",
+    "cliName": "cybleimresolution",
+    "type": "singleSelect",
+    "closeForm": false,
+    "editForm": true,
+    "required": false,
+    "neverSetAsRequired": false,
+    "isReadOnly": false,
+    "useAsKpi": false,
+    "locked": false,
+    "system": false,
+    "content": true,
+    "group": 0,
+    "hidden": false,
+    "openEnded": false,
+    "associatedTypes": [
+        "Cyble Incident"
+    ],
+    "associatedToAll": false,
+    "unmapped": false,
+    "unsearchable": false,
+    "caseInsensitive": true,
+    "sla": 0,
+    "threshold": 72,
+    "fromVersion": "6.10.0",
+    "selectValues": [
+        "REMEDIATION_DONE",
+        "REMEDIATION_NOT_REQUIRED"
+    ]
+}

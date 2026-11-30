@@ -1,0 +1,31 @@
+{
+    "id": "incident_cybleimalertids",
+    "version": -1,
+    "name": "Cyble IM Alert IDs",
+    "ownerOnly": false,
+    "description": "IDs of the Cyble Vision alerts in the incident.",
+    "cliName": "cybleimalertids",
+    "type": "multiSelect",
+    "closeForm": false,
+    "editForm": true,
+    "required": false,
+    "neverSetAsRequired": false,
+    "isReadOnly": false,
+    "useAsKpi": false,
+    "locked": false,
+    "system": false,
+    "content": true,
+    "group": 0,
+    "hidden": false,
+    "openEnded": true,
+    "associatedTypes": [
+        "Cyble Incident"
+    ],
+    "associatedToAll": false,
+    "unmapped": false,
+    "unsearchable": false,
+    "caseInsensitive": true,
+    "sla": 0,
+    "threshold": 72,
+    "fromVersion": "6.10.0"
+}

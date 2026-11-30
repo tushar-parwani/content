@@ -35,7 +35,8 @@ INCIDENT_SELECT = {
 }
 
 SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-STATUSES = ["UNDER_REVIEW", "PUBLISHED", "IN_PROGRESS", "CLOSED"]
+# Customer flow: OPEN -> IN_PROGRESS -> CLOSED. Cyble review flow: DRAFT / UNDER_REVIEW -> PUBLISHED or REJECTED.
+STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED", "UNDER_REVIEW", "REJECTED", "PUBLISHED", "DRAFT"]
 UPDATABLE_STATUSES = ["IN_PROGRESS", "CLOSED"]
 RESOLUTIONS = ["REMEDIATION_DONE", "REMEDIATION_NOT_REQUIRED"]
 
@@ -331,7 +332,9 @@ def update_incident_status_command(client: Client, args: dict) -> CommandResults
 
 # Cortex severity for each Vision severity.
 SEVERITY_TO_CORTEX = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-FETCH_STATUSES = ["PUBLISHED", "IN_PROGRESS", "CLOSED"]
+# Statuses the customer can see. DRAFT, UNDER_REVIEW and REJECTED are never fetched.
+FETCH_STATUSES = ["OPEN", "PUBLISHED", "IN_PROGRESS", "CLOSED"]
+DEFAULT_FETCH_STATUSES = ["OPEN", "PUBLISHED", "IN_PROGRESS"]
 MAX_FETCH = 200
 # Publishing sets updated_at a moment after reviewed_at, so an incident published right before the end of
 # one window can show up in the next window. Incidents published this long before a window are still taken,
@@ -363,8 +366,8 @@ def publish_time(incident: dict) -> datetime | None:
 
 
 def fetch_filters(params: dict) -> list[dict]:
-    """The where conditions from the instance's fetch settings. UNDER_REVIEW (unpublished) is never fetched."""
-    statuses = choice_list(params.get("fetch_status"), FETCH_STATUSES, "fetch status") or ["PUBLISHED", "IN_PROGRESS"]
+    """The where conditions from the instance's fetch settings."""
+    statuses = choice_list(params.get("fetch_status"), FETCH_STATUSES, "fetch status") or DEFAULT_FETCH_STATUSES
     conditions: list[dict] = [{"status": {"in": statuses}}]
     severities = choice_list(params.get("fetch_severity"), SEVERITIES, "fetch severity")
     if severities:
@@ -383,14 +386,26 @@ def mirror_fields(params: dict) -> dict:
     }
 
 
+def with_mapper_fields(incident: dict) -> dict:
+    """The incident plus values the incoming mapper reads as they are: Cortex severity, publish time, name lists."""
+    published = publish_time(incident)
+    return {
+        **incident,
+        "severity_score": SEVERITY_TO_CORTEX.get(incident.get("severity") or "", 0),
+        "published_at": to_api_time(published) if published else None,
+        "service_names": sorted(incident.get("services") or {}),
+        "alert_type_names": sorted(incident.get("alert_types") or {}),
+    }
+
+
 def to_cortex_incident(incident: dict, params: dict) -> dict:
-    occurred = publish_time(incident)
+    raw = with_mapper_fields(incident)
     return {
         "name": incident.get("title") or incident.get("id"),
-        "occurred": to_api_time(occurred) if occurred else None,
-        "severity": SEVERITY_TO_CORTEX.get(incident.get("severity") or "", 0),
+        "occurred": raw["published_at"],
+        "severity": raw["severity_score"],
         "dbotMirrorId": incident.get("id"),
-        "rawJSON": json.dumps({**incident, **mirror_fields(params)}),
+        "rawJSON": json.dumps({**raw, **mirror_fields(params)}),
     }
 
 
@@ -512,7 +527,9 @@ def get_remote_data_command(client: Client, args: dict, params: dict) -> GetRemo
         entries.append(close_entry(incident))
 
     demisto.debug(f"Mirroring in incident {incident_id}: status {incident.get('status')}, {len(entries)} entries")
-    return GetRemoteDataResponse(mirrored_object=incident, entries=entries)
+    # The mirror settings go along so the incoming mapper keeps them.
+    mirrored = {**with_mapper_fields(incident), **mirror_fields(params)}
+    return GetRemoteDataResponse(mirrored_object=mirrored, entries=entries)
 
 
 def close_resolution(delta: dict, data: dict) -> str:

@@ -1,0 +1,22 @@
+{
+    "description": "Maps Cyble Incident fields to the Cyble Vision fields sent by outgoing mirroring.",
+    "feed": false,
+    "id": "Cyble Incident Management - Outgoing Mapper",
+    "mapping": {
+        "Cyble Incident": {
+            "dontMapEventToLabels": true,
+            "internalMapping": {
+                "status": {
+                    "simple": "cybleimstatus"
+                },
+                "resolution": {
+                    "simple": "cybleimresolution"
+                }
+            }
+        }
+    },
+    "name": "Cyble Incident Management - Outgoing Mapper",
+    "type": "mapping-outgoing",
+    "version": -1,
+    "fromVersion": "6.10.0"
+}

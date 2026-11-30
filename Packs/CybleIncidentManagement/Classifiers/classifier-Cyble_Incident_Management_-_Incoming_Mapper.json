@@ -1,0 +1,64 @@
+{
+    "description": "Maps Cyble Vision incidents to Cyble Incident fields.",
+    "feed": false,
+    "id": "Cyble Incident Management - Incoming Mapper",
+    "mapping": {
+        "Cyble Incident": {
+            "dontMapEventToLabels": false,
+            "internalMapping": {
+                "name": {
+                    "simple": "title"
+                },
+                "occurred": {
+                    "simple": "published_at"
+                },
+                "severity": {
+                    "simple": "severity_score"
+                },
+                "Cyble IM Incident ID": {
+                    "simple": "id"
+                },
+                "Cyble IM Status": {
+                    "simple": "status"
+                },
+                "Cyble IM Resolution": {
+                    "simple": "resolution"
+                },
+                "Cyble IM Reason": {
+                    "simple": "reason"
+                },
+                "Cyble IM Alert IDs": {
+                    "simple": "alert_ids"
+                },
+                "Cyble IM Services": {
+                    "simple": "service_names"
+                },
+                "Cyble IM Alert Types": {
+                    "simple": "alert_type_names"
+                },
+                "Cyble IM Published At": {
+                    "simple": "published_at"
+                },
+                "Cyble IM Reviewed By": {
+                    "simple": "reviewed_by"
+                },
+                "Cyble IM Closed At": {
+                    "simple": "closed_at"
+                },
+                "dbotMirrorDirection": {
+                    "simple": "mirror_direction"
+                },
+                "dbotMirrorId": {
+                    "simple": "id"
+                },
+                "dbotMirrorInstance": {
+                    "simple": "mirror_instance"
+                }
+            }
+        }
+    },
+    "name": "Cyble Incident Management - Incoming Mapper",
+    "type": "mapping-incoming",
+    "version": -1,
+    "fromVersion": "6.10.0"
+}

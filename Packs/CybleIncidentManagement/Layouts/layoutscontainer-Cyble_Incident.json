@@ -1,0 +1,342 @@
+{
+    "group": "incident",
+    "id": "Cyble Incident",
+    "name": "Cyble Incident",
+    "system": false,
+    "version": -1,
+    "fromVersion": "6.10.0",
+    "description": "Layout of Cyble Vision incidents.",
+    "detailsV2": {
+        "tabs": [
+            {
+                "id": "summary",
+                "name": "Legacy Summary",
+                "type": "summary"
+            },
+            {
+                "id": "caseinfoid",
+                "name": "Incident Info",
+                "type": "custom",
+                "sections": [
+                    {
+                        "displayType": "ROW",
+                        "h": 4,
+                        "hideName": false,
+                        "i": "caseinfoid-cyble-im-details",
+                        "maxW": 3,
+                        "minH": 1,
+                        "moved": false,
+                        "name": "Incident Details",
+                        "static": false,
+                        "w": 1,
+                        "x": 0,
+                        "y": 0,
+                        "items": [
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "name",
+                                "height": 22,
+                                "id": "cyble-im-details-name",
+                                "index": 0,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "type",
+                                "height": 22,
+                                "id": "cyble-im-details-type",
+                                "index": 1,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "severity",
+                                "height": 22,
+                                "id": "cyble-im-details-severity",
+                                "index": 2,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimstatus",
+                                "height": 22,
+                                "id": "cyble-im-details-cybleimstatus",
+                                "index": 3,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimresolution",
+                                "height": 22,
+                                "id": "cyble-im-details-cybleimresolution",
+                                "index": 4,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "occurred",
+                                "height": 22,
+                                "id": "cyble-im-details-occurred",
+                                "index": 5,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimpublishedat",
+                                "height": 22,
+                                "id": "cyble-im-details-cybleimpublishedat",
+                                "index": 6,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimclosedat",
+                                "height": 22,
+                                "id": "cyble-im-details-cybleimclosedat",
+                                "index": 7,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "owner",
+                                "height": 22,
+                                "id": "cyble-im-details-owner",
+                                "index": 8,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            }
+                        ]
+                    },
+                    {
+                        "displayType": "ROW",
+                        "h": 4,
+                        "hideName": false,
+                        "i": "caseinfoid-cyble-im-vision",
+                        "maxW": 3,
+                        "minH": 1,
+                        "moved": false,
+                        "name": "Cyble Vision",
+                        "static": false,
+                        "w": 1,
+                        "x": 1,
+                        "y": 0,
+                        "items": [
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimincidentid",
+                                "height": 22,
+                                "id": "cyble-im-vision-cybleimincidentid",
+                                "index": 0,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimreason",
+                                "height": 53,
+                                "id": "cyble-im-vision-cybleimreason",
+                                "index": 1,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimservices",
+                                "height": 22,
+                                "id": "cyble-im-vision-cybleimservices",
+                                "index": 2,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimalerttypes",
+                                "height": 22,
+                                "id": "cyble-im-vision-cybleimalerttypes",
+                                "index": 3,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimalertids",
+                                "height": 22,
+                                "id": "cyble-im-vision-cybleimalertids",
+                                "index": 4,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
+                                "fieldId": "cybleimreviewedby",
+                                "height": 22,
+                                "id": "cyble-im-vision-cybleimreviewedby",
+                                "index": 5,
+                                "listId": "caseinfoid-cyble-im-vision",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            }
+                        ]
+                    },
+                    {
+                        "displayType": "ROW",
+                        "h": 4,
+                        "i": "caseinfoid-cyble-im-workplan",
+                        "maxW": 3,
+                        "minH": 1,
+                        "moved": false,
+                        "name": "Work Plan",
+                        "static": false,
+                        "type": "workplan",
+                        "w": 1,
+                        "x": 2,
+                        "y": 0
+                    },
+                    {
+                        "h": 3,
+                        "i": "caseinfoid-cyble-im-notes",
+                        "maxW": 3,
+                        "minH": 1,
+                        "moved": false,
+                        "name": "Notes",
+                        "static": false,
+                        "type": "notes",
+                        "w": 3,
+                        "x": 0,
+                        "y": 4
+                    }
+                ]
+            },
+            {
+                "id": "warRoom",
+                "name": "War Room",
+                "type": "warRoom"
+            },
+            {
+                "id": "workPlan",
+                "name": "Work Plan",
+                "type": "workPlan"
+            },
+            {
+                "id": "canvas",
+                "name": "Canvas",
+                "type": "canvas",
+                "hidden": false
+            }
+        ]
+    },
+    "edit": {
+        "sections": [
+            {
+                "description": "",
+                "fields": [
+                    {
+                        "fieldId": "incident_name",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_severity",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_owner",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimstatus",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimresolution",
+                        "isVisible": true
+                    }
+                ],
+                "isVisible": true,
+                "name": "Incident Details",
+                "query": null,
+                "queryType": "",
+                "readOnly": false,
+                "type": ""
+            }
+        ]
+    },
+    "close": {
+        "sections": []
+    },
+    "quickView": {
+        "sections": [
+            {
+                "description": "",
+                "fields": [
+                    {
+                        "fieldId": "incident_type",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_severity",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimstatus",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimincidentid",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimservices",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimpublishedat",
+                        "isVisible": true
+                    }
+                ],
+                "isVisible": true,
+                "name": "Incident Details",
+                "query": null,
+                "queryType": "",
+                "readOnly": false,
+                "type": ""
+            }
+        ]
+    }
+}
