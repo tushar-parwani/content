@@ -31,7 +31,388 @@ description: Pull Cyble Vision incidents into Cortex and keep their status in sy
 display: Cyble Incident Management
 name: CybleIncidentManagement
 script:
-  commands: []
+  commands:
+  - name: cyble-im-incident-list
+    description: List Cyble Vision incidents, newest first.
+    arguments:
+    - name: status
+      description: Comma-separated statuses to include.
+      required: false
+      auto: PREDEFINED
+      predefined:
+      - UNDER_REVIEW
+      - PUBLISHED
+      - IN_PROGRESS
+      - CLOSED
+      isArray: true
+    - name: severity
+      description: Comma-separated severities to include.
+      required: false
+      auto: PREDEFINED
+      predefined:
+      - LOW
+      - MEDIUM
+      - HIGH
+      - CRITICAL
+      isArray: true
+    - name: service
+      description: Comma-separated Vision services to include, for example darkweb_data_breaches.
+      required: false
+      isArray: true
+    - name: module
+      description: Comma-separated Vision modules to include, for example darkweb_intelligence.
+      required: false
+      isArray: true
+    - name: created_from
+      description: Only incidents created at or after this time, for example "7 days" or 2026-11-01T00:00:00Z.
+      required: false
+    - name: created_to
+      description: Only incidents created at or before this time. Defaults to now when created_from is set.
+      required: false
+    - name: page
+      description: Page number, starting at 1.
+      required: false
+      defaultValue: '1'
+    - name: page_size
+      description: Results per page (1-1000).
+      required: false
+      defaultValue: '50'
+    outputs:
+    - contextPath: CybleIncidentManagement.Incident.id
+      description: Incident ID, for example CY00021793342818458.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.title
+      description: Incident title.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.status
+      description: Incident status (UNDER_REVIEW, PUBLISHED, IN_PROGRESS, CLOSED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.severity
+      description: Incident severity (LOW, MEDIUM, HIGH, CRITICAL).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reason
+      description: Why the incident was raised.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.resolution
+      description: Resolution when closed (REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.alert_ids
+      description: IDs of the Vision alerts in the incident.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.created_at
+      description: When the incident was created.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.updated_at
+      description: When the incident was last updated.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.reviewed_at
+      description: When Cyble reviewed (published) the incident.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.closed_at
+      description: When the incident was closed.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.created_by
+      description: ID of the user who created the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.closed_by
+      description: ID of the user who closed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reviewed_by
+      description: ID of the user who reviewed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.is_published
+      description: Whether the incident is published to the customer.
+      type: Boolean
+    - contextPath: CybleIncidentManagement.Incident.services
+      description: Number of linked alerts per Vision service.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.alert_types
+      description: Number of linked alerts per alert type.
+      type: Unknown
+  - name: cyble-im-incident-get
+    description: Get a Cyble Vision incident with its comments and attachments.
+    arguments:
+    - name: incident_id
+      description: Incident ID, for example CY00021793342818458.
+      required: true
+    outputs:
+    - contextPath: CybleIncidentManagement.Incident.id
+      description: Incident ID, for example CY00021793342818458.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.title
+      description: Incident title.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.status
+      description: Incident status (UNDER_REVIEW, PUBLISHED, IN_PROGRESS, CLOSED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.severity
+      description: Incident severity (LOW, MEDIUM, HIGH, CRITICAL).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reason
+      description: Why the incident was raised.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.resolution
+      description: Resolution when closed (REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.alert_ids
+      description: IDs of the Vision alerts in the incident.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.created_at
+      description: When the incident was created.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.updated_at
+      description: When the incident was last updated.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.reviewed_at
+      description: When Cyble reviewed (published) the incident.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.closed_at
+      description: When the incident was closed.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.created_by
+      description: ID of the user who created the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.closed_by
+      description: ID of the user who closed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reviewed_by
+      description: ID of the user who reviewed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.is_published
+      description: Whether the incident is published to the customer.
+      type: Boolean
+    - contextPath: CybleIncidentManagement.Incident.services
+      description: Number of linked alerts per Vision service.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.alert_types
+      description: Number of linked alerts per alert type.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.comments.created_at
+      description: When the comment was added.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.comments.content
+      description: Comment text.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.comments.firstname
+      description: Comment author's first name.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.comments.lastname
+      description: Comment author's last name.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.attachments.category
+      description: Attachment category.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.attachments.signed_url
+      description: Temporary download link of the attachment.
+      type: String
+  - name: cyble-im-incident-alerts-list
+    description: List the Vision alerts linked to a Cyble Vision incident.
+    arguments:
+    - name: incident_id
+      description: Incident ID.
+      required: true
+    - name: page
+      description: Page number, starting at 1.
+      required: false
+      defaultValue: '1'
+    - name: page_size
+      description: Results per page (1-1000).
+      required: false
+      defaultValue: '50'
+    outputs:
+    - contextPath: CybleIncidentManagement.IncidentAlert.id
+      description: Alert ID.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.incident_id
+      description: ID of the incident the alert belongs to.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.title
+      description: Alert title.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.service
+      description: Vision service of the alert.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.keyword_name
+      description: Monitored keyword that matched.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.severity
+      description: Alert severity.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.status
+      description: Alert status.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.description
+      description: Alert description.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.created_at
+      description: When the alert was created.
+      type: Date
+    - contextPath: CybleIncidentManagement.IncidentAlert.updated_at
+      description: When the alert was last updated.
+      type: Date
+    - contextPath: CybleIncidentManagement.IncidentAlert.host
+      description: Host in the alert.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.ip
+      description: IP addresses in the alert.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.IncidentAlert.tags
+      description: Alert tags.
+      type: Unknown
+  - name: cyble-im-incident-create
+    description: Create a Cyble Vision incident from Vision alerts.
+    execution: true
+    arguments:
+    - name: title
+      description: Incident title.
+      required: true
+    - name: reason
+      description: Why the incident is raised.
+      required: true
+    - name: severity
+      description: Incident severity.
+      required: true
+      auto: PREDEFINED
+      predefined:
+      - LOW
+      - MEDIUM
+      - HIGH
+      - CRITICAL
+    - name: alert_ids
+      description: Comma-separated Vision alert IDs to include in the incident.
+      required: true
+      isArray: true
+    - name: service
+      description: Vision service of the alerts, for example darkweb_data_breaches.
+      required: true
+    outputs:
+    - contextPath: CybleIncidentManagement.Incident.id
+      description: Incident ID, for example CY00021793342818458.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.title
+      description: Incident title.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.status
+      description: Incident status (UNDER_REVIEW, PUBLISHED, IN_PROGRESS, CLOSED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.severity
+      description: Incident severity (LOW, MEDIUM, HIGH, CRITICAL).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reason
+      description: Why the incident was raised.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.resolution
+      description: Resolution when closed (REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.alert_ids
+      description: IDs of the Vision alerts in the incident.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.created_at
+      description: When the incident was created.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.updated_at
+      description: When the incident was last updated.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.reviewed_at
+      description: When Cyble reviewed (published) the incident.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.closed_at
+      description: When the incident was closed.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.created_by
+      description: ID of the user who created the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.closed_by
+      description: ID of the user who closed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reviewed_by
+      description: ID of the user who reviewed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.is_published
+      description: Whether the incident is published to the customer.
+      type: Boolean
+    - contextPath: CybleIncidentManagement.Incident.services
+      description: Number of linked alerts per Vision service.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.alert_types
+      description: Number of linked alerts per alert type.
+      type: Unknown
+  - name: cyble-im-incident-status-update
+    description: Change the status of a Cyble Vision incident.
+    execution: true
+    arguments:
+    - name: incident_id
+      description: Incident ID.
+      required: true
+    - name: status
+      description: New status.
+      required: true
+      auto: PREDEFINED
+      predefined:
+      - IN_PROGRESS
+      - CLOSED
+    - name: resolution
+      description: Resolution, used when closing.
+      required: false
+      auto: PREDEFINED
+      predefined:
+      - REMEDIATION_DONE
+      - REMEDIATION_NOT_REQUIRED
+    - name: reason
+      description: Note explaining the change.
+      required: false
+    outputs:
+    - contextPath: CybleIncidentManagement.Incident.id
+      description: Incident ID, for example CY00021793342818458.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.title
+      description: Incident title.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.status
+      description: Incident status (UNDER_REVIEW, PUBLISHED, IN_PROGRESS, CLOSED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.severity
+      description: Incident severity (LOW, MEDIUM, HIGH, CRITICAL).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reason
+      description: Why the incident was raised.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.resolution
+      description: Resolution when closed (REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED).
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.alert_ids
+      description: IDs of the Vision alerts in the incident.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.created_at
+      description: When the incident was created.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.updated_at
+      description: When the incident was last updated.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.reviewed_at
+      description: When Cyble reviewed (published) the incident.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.closed_at
+      description: When the incident was closed.
+      type: Date
+    - contextPath: CybleIncidentManagement.Incident.created_by
+      description: ID of the user who created the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.closed_by
+      description: ID of the user who closed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.reviewed_by
+      description: ID of the user who reviewed the incident.
+      type: String
+    - contextPath: CybleIncidentManagement.Incident.is_published
+      description: Whether the incident is published to the customer.
+      type: Boolean
+    - contextPath: CybleIncidentManagement.Incident.services
+      description: Number of linked alerts per Vision service.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.Incident.alert_types
+      description: Number of linked alerts per alert type.
+      type: Unknown
   script: '-'
   type: python
   subtype: python3
