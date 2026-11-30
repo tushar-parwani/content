@@ -1,0 +1,42 @@
+category: Case Management
+sectionorder:
+- Connect
+commonfields:
+  id: CybleIncidentManagement
+  version: -1
+configuration:
+- display: Server URL
+  name: url
+  defaultvalue: https://bifrost.cyble.ai
+  type: 0
+  required: true
+  section: Connect
+- displaypassword: API Key
+  name: credentials
+  hiddenusername: true
+  type: 9
+  required: true
+  section: Connect
+- display: Trust any certificate (not secure)
+  name: insecure
+  type: 8
+  required: false
+  section: Connect
+- display: Use system proxy settings
+  name: proxy
+  type: 8
+  required: false
+  section: Connect
+description: Pull Cyble Vision incidents into Cortex and keep their status in sync with Vision.
+display: Cyble Incident Management
+name: CybleIncidentManagement
+script:
+  commands: []
+  script: '-'
+  type: python
+  subtype: python3
+  dockerimage: demisto/python3:3.12.14.13495286
+  runonce: false
+fromversion: 6.10.0
+tests:
+- No tests (auto formatted)

@@ -1,0 +1,31 @@
+{
+    "name": "Cyble Incident Management",
+    "description": "Pull Cyble Vision incidents into Cortex and keep their status in sync with Vision. Requires a Cyble Vision API key with the Incident Management service.",
+    "support": "partner",
+    "currentVersion": "1.0.0",
+    "author": "Cyble Info Sec",
+    "url": "https://cyble.com/",
+    "email": "",
+    "created": "2026-11-30T00:00:00Z",
+    "categories": [
+        "Case Management"
+    ],
+    "tags": [],
+    "useCases": [],
+    "keywords": [
+        "Cyble",
+        "Incident Management"
+    ],
+    "marketplaces": [
+        "xsoar",
+        "marketplacev2",
+        "platform"
+    ],
+    "supportedModules": [
+        "agentix",
+        "xsiam"
+    ],
+    "githubUser": [
+        "tushar-parwani"
+    ]
+}
