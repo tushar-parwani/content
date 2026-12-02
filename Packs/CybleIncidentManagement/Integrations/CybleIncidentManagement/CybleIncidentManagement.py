@@ -521,14 +521,22 @@ def get_modified_remote_data_command(client: Client, args: dict) -> GetModifiedR
     """IDs of incidents updated in Vision since Cortex last asked."""
     last_update = required_date(GetModifiedRemoteDataArgs(args).last_update, "lastUpdate")
     where = {"AND": [{"updated_at": {"gte": to_api_time(last_update), "lte": to_api_time(datetime.now(timezone.utc))}}]}
+    select = {"incidentInfo": {"id": True, "updated_at": True}}
     ids: list[str] = []
+    listed = 0
     for page in range(MAX_MODIFIED_PAGES):
-        response = client.list_incidents(where=where, select=TEST_SELECT, skip=page * MAX_PAGE_SIZE, take=MAX_PAGE_SIZE)
+        response = client.list_incidents(where=where, select=select, skip=page * MAX_PAGE_SIZE, take=MAX_PAGE_SIZE)
         incidents, _ = parse_incident_list(response)
-        ids.extend(i["id"] for i in incidents if i.get("id"))
+        listed += len(incidents)
+        # Checked here too: where the API ignores the updated_at filter, every incident would be re-read every
+        # minute, which uses up the rate limit. An incident returned without updated_at is skipped.
+        for incident in incidents:
+            updated = parse_api_time(incident.get("updated_at"))
+            if incident.get("id") and updated and updated >= last_update:
+                ids.append(incident["id"])
         if len(incidents) < MAX_PAGE_SIZE:
             break
-    demisto.debug(f"{len(ids)} incidents modified in Vision since {last_update}")
+    demisto.debug(f"{len(ids)} of {listed} listed incidents modified in Vision since {last_update}: {ids}")
     return GetModifiedRemoteDataResponse(ids)
 
 
@@ -601,29 +609,42 @@ def update_remote_system_command(client: Client, args: dict, params: dict) -> st
     incident_id = parsed.remote_incident_id
     delta = parsed.delta or {}
     data = parsed.data or {}
+    demisto.debug(
+        f"update-remote-system for {incident_id}: changed={parsed.incident_changed}, Cortex status={parsed.inc_status}, "
+        f"delta={delta}, mapped status={data.get('status')}, mapped resolution={data.get('resolution')}"
+    )
     if not parsed.incident_changed:
         return incident_id
 
     status, resolution, reason = None, None, None
+    resolution_changed = False
+    mapped_status = str(delta.get("status") or "").upper()
+    mapped_resolution = str(delta.get("resolution") or data.get("resolution") or "").upper()
     if parsed.inc_status == IncidentStatus.DONE and argToBoolean(params.get("close_out", False)):
         status = "CLOSED"
         resolution = close_resolution(delta, data)
         reason = delta.get("closeNotes") or data.get("closeNotes") or "Closed in Cortex."
-    elif str(delta.get("status") or "").upper() in UPDATABLE_STATUSES:
-        status = str(delta["status"]).upper()
-        mapped_resolution = str(delta.get("resolution") or "").upper()
+    elif mapped_status in UPDATABLE_STATUSES:
+        status = mapped_status
         resolution = mapped_resolution if status == "CLOSED" and mapped_resolution in RESOLUTIONS else None
+    elif "resolution" in delta and str(data.get("status") or "").upper() == "CLOSED" and mapped_resolution in RESOLUTIONS:
+        # Only the resolution changed on a closed incident.
+        status, resolution, resolution_changed = "CLOSED", mapped_resolution, True
     if not status:
+        demisto.debug(
+            f"Nothing sent for {incident_id}: Vision only accepts status {' or '.join(UPDATABLE_STATUSES)} "
+            "(with a resolution when CLOSED) or a Cortex close."
+        )
         return incident_id
 
-    # Skip when Vision already has this status, so a close mirrored in from Vision is not sent back.
+    # Skip when Vision already has this, so a change mirrored in from Vision (such as a close) is not sent back.
     current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {})
-    if current.get("status") == status:
-        demisto.debug(f"Incident {incident_id} is already {status} in Vision")
+    if current.get("status") == status and (not resolution_changed or current.get("resolution") == resolution):
+        demisto.debug(f"Incident {incident_id} is already {status} {resolution or ''} in Vision")
         return incident_id
 
     client.update_incident_status(incident_id, status=status, reason=reason, resolution=resolution)
-    demisto.debug(f"Set incident {incident_id} to {status} in Vision")
+    demisto.debug(f"Set incident {incident_id} to {status} {resolution or ''} in Vision")
     return incident_id
 
 

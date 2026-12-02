@@ -422,7 +422,15 @@ def test_fetch_bad_params(client, params):
 
 
 def test_get_modified_remote_data(client, requests_mock):
-    requests_mock.post(INCIDENTS_URL, json=list_response({"id": "CY1"}, {"id": "CY2"}))
+    requests_mock.post(
+        INCIDENTS_URL,
+        json=list_response(
+            {"id": "CY1", "updated_at": "2026-11-20T00:00:00.000Z"},
+            {"id": "CY2", "updated_at": "2026-11-21T00:00:00.000Z"},
+            {"id": "OLD", "updated_at": "2026-11-19T23:59:59.000Z"},  # the API ignored the filter
+            {"id": "NO_TIME"},
+        ),
+    )
 
     result = get_modified_remote_data_command(client, {"lastUpdate": "2026-11-20T00:00:00Z"})
 
@@ -582,3 +590,46 @@ def test_update_remote_system_nothing_to_send(client, requests_mock, args, param
 def test_get_mapping_fields():
     fields = get_mapping_fields_command().extract_mapping()
     assert set(fields["Cyble Incident"]) == {"status", "resolution"}
+
+
+def test_update_remote_system_resolution_only_on_closed(client, requests_mock):
+    requests_mock.post(
+        API + "/incident/details",
+        json={"success": True, "data": {"incidentInfo": {**INFO, "status": "CLOSED", "resolution": "REMEDIATION_DONE"}}},
+    )
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
+            "data": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED"},
+        },
+        {},
+    )
+
+    assert update.last_request.json() == {"incidentId": "CY0001", "status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED"}
+
+
+def test_update_remote_system_resolution_only_on_open_is_not_sent(client, requests_mock):
+    """A resolution is only meaningful on a closed incident (the case seen on the test server)."""
+    details = requests_mock.post(API + "/incident/details", json={})
+    update = requests_mock.put(API + "/incident/status", json={})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
+            "data": {"status": "UNDER_REVIEW"},
+        },
+        {},
+    )
+
+    assert not details.called
+    assert not update.called
