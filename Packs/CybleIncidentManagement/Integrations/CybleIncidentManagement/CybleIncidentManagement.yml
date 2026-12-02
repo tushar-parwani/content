@@ -330,29 +330,68 @@ script:
       description: Monitored keyword that matched.
       type: String
     - contextPath: CybleIncidentManagement.IncidentAlert.severity
-      description: Alert severity.
+      description: Alert severity set by Cyble.
       type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.user_severity
+      description: Alert severity set by the customer.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.risk_score
+      description: Risk score of the alert.
+      type: Number
     - contextPath: CybleIncidentManagement.IncidentAlert.status
-      description: Alert status.
+      description: Alert status in Vision.
       type: String
     - contextPath: CybleIncidentManagement.IncidentAlert.description
       description: Alert description.
       type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.tags
+      description: Alert tags.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.IncidentAlert.guidance
+      description: Impact and recommended remediation for the alert.
+      type: Unknown
+    - contextPath: CybleIncidentManagement.IncidentAlert.assignee_id
+      description: ID of the user the alert is assigned to.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.assignment_date
+      description: When the alert was assigned.
+      type: Date
+    - contextPath: CybleIncidentManagement.IncidentAlert.archive_date
+      description: When the alert was archived.
+      type: Date
     - contextPath: CybleIncidentManagement.IncidentAlert.created_at
       description: When the alert was created.
       type: Date
     - contextPath: CybleIncidentManagement.IncidentAlert.updated_at
       description: When the alert was last updated.
       type: Date
-    - contextPath: CybleIncidentManagement.IncidentAlert.host
-      description: Host in the alert.
+    - contextPath: CybleIncidentManagement.IncidentAlert.deleted_at
+      description: When the alert was deleted.
+      type: Date
+    - contextPath: CybleIncidentManagement.IncidentAlert.created_by
+      description: ID of the user who created the alert.
       type: String
-    - contextPath: CybleIncidentManagement.IncidentAlert.ip
-      description: IP addresses in the alert.
-      type: Unknown
-    - contextPath: CybleIncidentManagement.IncidentAlert.tags
-      description: Alert tags.
-      type: Unknown
+    - contextPath: CybleIncidentManagement.IncidentAlert.updated_by_id
+      description: ID of the user who last updated the alert.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.data_id
+      description: ID of the alert's data record.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.entity_id
+      description: ID of the alert's entity.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.entity_type
+      description: Type of the alert's entity.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.bucket_id
+      description: ID of the bucket the alert belongs to.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.bucket_name
+      description: Name of the bucket the alert belongs to.
+      type: String
+    - contextPath: CybleIncidentManagement.IncidentAlert.company_id
+      description: ID of the customer company.
+      type: String
   - name: cyble-im-incident-create
     description: Create a Cyble Vision incident from Vision alerts.
     execution: true

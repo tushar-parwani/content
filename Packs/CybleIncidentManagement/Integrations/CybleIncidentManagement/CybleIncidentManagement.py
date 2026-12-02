@@ -244,6 +244,43 @@ def get_incident_command(client: Client, args: dict) -> CommandResults:
     )
 
 
+# Alert columns, most useful first; any other field the API returns is added after these.
+ALERT_HEADERS = [
+    "id",
+    "title",
+    "service",
+    "keyword_name",
+    "severity",
+    "user_severity",
+    "risk_score",
+    "status",
+    "description",
+    "tags",
+    "guidance",
+    "assignee_id",
+    "assignment_date",
+    "archive_date",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "created_by",
+    "updated_by_id",
+    "incident_id",
+    "data_id",
+    "entity_id",
+    "entity_type",
+    "bucket_id",
+    "bucket_name",
+    "company_id",
+]
+
+
+def alert_headers(alerts: list[dict]) -> list[str]:
+    """Every field of the alerts as a table column; columns with no value are left out by removeNull."""
+    extra = sorted({key for alert in alerts for key in alert} - set(ALERT_HEADERS))
+    return ALERT_HEADERS + extra
+
+
 def list_incident_alerts_command(client: Client, args: dict) -> CommandResults:
     incident_id = args["incident_id"]
     page, page_size, skip = paging(args)
@@ -256,7 +293,7 @@ def list_incident_alerts_command(client: Client, args: dict) -> CommandResults:
     readable = tableToMarkdown(
         f"Alerts of Cyble Vision incident {incident_id} (page {page})",
         alerts,
-        headers=["id", "title", "service", "keyword_name", "severity", "status", "created_at"],
+        headers=alert_headers(alerts),
         headerTransform=string_to_table_header,
         removeNull=True,
     )
