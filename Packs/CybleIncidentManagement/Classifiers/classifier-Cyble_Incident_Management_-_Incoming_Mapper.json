@@ -10,7 +10,7 @@
                     "simple": "title"
                 },
                 "occurred": {
-                    "simple": "published_at"
+                    "simple": "occurred_at"
                 },
                 "severity": {
                     "simple": "severity_score"

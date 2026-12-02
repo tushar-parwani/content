@@ -265,7 +265,13 @@ from CybleIncidentManagement import (  # noqa: E402
     update_remote_system_command,
 )
 
-FETCH_PARAMS = {"max_fetch": "2", "first_fetch": "2026-11-01T00:00:00Z", "mirror_direction": "Incoming And Outgoing"}
+# Published-only statuses: an incident is new from its publishing (reviewed_at).
+FETCH_PARAMS = {
+    "max_fetch": "2",
+    "first_fetch": "2026-11-01T00:00:00Z",
+    "mirror_direction": "Incoming And Outgoing",
+    "fetch_status": "OPEN,PUBLISHED,IN_PROGRESS",
+}
 
 
 def list_response(*incidents):
@@ -273,7 +279,14 @@ def list_response(*incidents):
 
 
 def incident(incident_id, reviewed_at, **extra):
-    return {"id": incident_id, "title": f"Title {incident_id}", "severity": "HIGH", "reviewed_at": reviewed_at, **extra}
+    return {
+        "id": incident_id,
+        "title": f"Title {incident_id}",
+        "severity": "HIGH",
+        "reviewed_at": reviewed_at,
+        "is_published": 1 if reviewed_at else None,
+        **extra,
+    }
 
 
 def test_fetch_first_run_window_and_filters(client, requests_mock, mocker):
@@ -359,14 +372,45 @@ def test_fetch_falls_back_to_created_at(client, requests_mock):
     assert incidents[0]["occurred"] == "2026-11-20T00:10:00.000Z"
 
 
+def test_fetch_all_statuses_when_none_picked(client, requests_mock):
+    """No status picked: no status filter, and an incident is new from its creation."""
+    requests_mock.post(
+        INCIDENTS_URL,
+        json=list_response(
+            incident("DRAFT1", None, status="UNDER_REVIEW", created_at="2026-11-20T00:10:00.000Z"),
+            incident("OLD", "2026-11-20T00:20:00.000Z", created_at="2026-10-01T00:00:00.000Z"),
+        ),
+    )
+    params = {**FETCH_PARAMS, "fetch_status": ""}
+
+    _, incidents = fetch_incidents(client, params, {"window_from": "2026-11-20T00:00:00.000Z"})
+
+    assert all("status" not in c for c in requests_mock.last_request.json()["where"]["AND"])
+    # OLD was created before the window, so it was fetched then (under review); its publishing is an update.
+    assert [i["dbotMirrorId"] for i in incidents] == ["DRAFT1"]
+    raw = json.loads(incidents[0]["rawJSON"])
+    assert raw["occurred_at"] == "2026-11-20T00:10:00.000Z"
+    assert raw["published_at"] is None
+
+
+def test_fetch_from_creation_when_under_review_picked(client, requests_mock):
+    requests_mock.post(
+        INCIDENTS_URL, json=list_response(incident("OLD", "2026-11-20T00:20:00.000Z", created_at="2026-10-01T00:00:00.000Z"))
+    )
+
+    _, incidents = fetch_incidents(
+        client, {**FETCH_PARAMS, "fetch_status": "UNDER_REVIEW,PUBLISHED"}, {"window_from": "2026-11-20T00:00:00.000Z"}
+    )
+
+    assert incidents == []
+
+
 @pytest.mark.parametrize(
     "params",
     [
         {"max_fetch": "0"},
         {"max_fetch": "201"},
-        {"fetch_status": "UNDER_REVIEW"},
-        {"fetch_status": "DRAFT"},
-        {"fetch_status": "REJECTED"},
+        {"fetch_status": "OPENED"},
     ],
 )
 def test_fetch_bad_params(client, params):

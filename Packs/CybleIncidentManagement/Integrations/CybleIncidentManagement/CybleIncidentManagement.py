@@ -335,9 +335,9 @@ def update_incident_status_command(client: Client, args: dict) -> CommandResults
 
 # Cortex severity for each Vision severity.
 SEVERITY_TO_CORTEX = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-# Statuses the customer can see. DRAFT, UNDER_REVIEW and REJECTED are never fetched.
-FETCH_STATUSES = ["OPEN", "PUBLISHED", "IN_PROGRESS", "CLOSED"]
-DEFAULT_FETCH_STATUSES = ["OPEN", "PUBLISHED", "IN_PROGRESS"]
+# Incidents in these statuses exist before Cyble publishes them. When they are fetched, an incident is
+# new from its creation; otherwise it is new from its publishing.
+PRE_PUBLISH_STATUSES = {"DRAFT", "UNDER_REVIEW"}
 MAX_FETCH = 200
 # Publishing sets updated_at a moment after reviewed_at, so an incident published right before the end of
 # one window can show up in the next window. Incidents published this long before a window are still taken,
@@ -363,15 +363,29 @@ def required_date(value: Any, name: str) -> datetime:
     return parsed
 
 
-def publish_time(incident: dict) -> datetime | None:
-    """When the customer could first see the incident: reviewed_at (set when Cyble publishes), else created_at."""
+def fetch_statuses(params: dict) -> list[str]:
+    """Statuses picked on the instance; empty means all."""
+    return choice_list(params.get("fetch_status"), STATUSES, "fetch status")
+
+
+def fetched_from_creation(params: dict) -> bool:
+    statuses = fetch_statuses(params)
+    return not statuses or bool(PRE_PUBLISH_STATUSES & set(statuses))
+
+
+def first_seen_time(incident: dict, from_creation: bool) -> datetime | None:
+    """When the incident first matched the fetch: created_at, or reviewed_at (set when Cyble publishes)."""
+    if from_creation:
+        return parse_api_time(incident.get("created_at"))
     return parse_api_time(incident.get("reviewed_at") or incident.get("created_at"))
 
 
 def fetch_filters(params: dict) -> list[dict]:
-    """The where conditions from the instance's fetch settings."""
-    statuses = choice_list(params.get("fetch_status"), FETCH_STATUSES, "fetch status") or DEFAULT_FETCH_STATUSES
-    conditions: list[dict] = [{"status": {"in": statuses}}]
+    """The where conditions from the instance's fetch settings. Nothing picked means no filter."""
+    conditions: list[dict] = []
+    statuses = fetch_statuses(params)
+    if statuses:
+        conditions.append({"status": {"in": statuses}})
     severities = choice_list(params.get("fetch_severity"), SEVERITIES, "fetch severity")
     if severities:
         conditions.append({"severity": {"in": severities}})
@@ -391,21 +405,20 @@ def mirror_fields(params: dict) -> dict:
 
 def with_mapper_fields(incident: dict) -> dict:
     """The incident plus values the incoming mapper reads as they are: Cortex severity, publish time, name lists."""
-    published = publish_time(incident)
     return {
         **incident,
         "severity_score": SEVERITY_TO_CORTEX.get(incident.get("severity") or "", 0),
-        "published_at": to_api_time(published) if published else None,
+        "published_at": incident.get("reviewed_at") if incident.get("is_published") else None,
         "service_names": sorted(incident.get("services") or {}),
         "alert_type_names": sorted(incident.get("alert_types") or {}),
     }
 
 
-def to_cortex_incident(incident: dict, params: dict) -> dict:
-    raw = with_mapper_fields(incident)
+def to_cortex_incident(incident: dict, params: dict, occurred: datetime) -> dict:
+    raw = {**with_mapper_fields(incident), "occurred_at": to_api_time(occurred)}
     return {
         "name": incident.get("title") or incident.get("id"),
-        "occurred": raw["published_at"],
+        "occurred": raw["occurred_at"],
         "severity": raw["severity_score"],
         "dbotMirrorId": incident.get("id"),
         "rawJSON": json.dumps({**raw, **mirror_fields(params)}),
@@ -413,11 +426,12 @@ def to_cortex_incident(incident: dict, params: dict) -> dict:
 
 
 def fetch_incidents(client: Client, params: dict, last_run: dict) -> tuple[dict, list[dict]]:
-    """Incidents updated since the last run that were published since then.
+    """Incidents updated since the last run that first matched the fetch since then.
 
     Each run reads one page of a time window [window_from, window_to] on updated_at. When a page is full,
     the next run reads the next page of the same window; when it is not, the next window starts at window_to.
-    An incident is new when it was published inside the window. Older ones that were only updated
+    An incident is new when it was created (or, when pre-publish statuses are not fetched, published) inside
+    the window. Older ones that were only updated
     (status, comments) are already in Cortex and are kept in sync by mirroring.
     """
     max_fetch = arg_to_number(params.get("max_fetch"), arg_name="max_fetch") or 50
@@ -435,20 +449,21 @@ def fetch_incidents(client: Client, params: dict, last_run: dict) -> tuple[dict,
     response = client.list_incidents(where=where, select=INCIDENT_SELECT, skip=skip, take=max_fetch)
     page, _ = parse_incident_list(response)
 
+    from_creation = fetched_from_creation(params)
     oldest_new = api_time(window_from) - BOUNDARY_SLACK
     incidents = []
     for incident in page:
-        published = publish_time(incident)
-        if incident.get("id") in seen or not published or published < oldest_new:
+        first_seen = first_seen_time(incident, from_creation)
+        if incident.get("id") in seen or not first_seen or first_seen < oldest_new:
             continue
-        seen[incident["id"]] = to_api_time(published)
-        incidents.append(to_cortex_incident(incident, params))
+        seen[incident["id"]] = to_api_time(first_seen)
+        incidents.append(to_cortex_incident(incident, params, first_seen))
 
     if len(page) == max_fetch:
         next_run = {"window_from": window_from, "window_to": window_to, "skip": skip + max_fetch}
     else:
         next_run = {"window_from": window_to}
-    # Only ids published near the next window's start can come back as duplicates.
+    # Only ids first seen near the next window's start can come back as duplicates.
     keep_after = api_time(next_run["window_from"]) - 2 * BOUNDARY_SLACK
     next_run["seen_ids"] = {i: t for i, t in seen.items() if api_time(t) >= keep_after}
 
@@ -466,12 +481,7 @@ MAX_MODIFIED_PAGES = 5
 def get_modified_remote_data_command(client: Client, args: dict) -> GetModifiedRemoteDataResponse:
     """IDs of incidents updated in Vision since Cortex last asked."""
     last_update = required_date(GetModifiedRemoteDataArgs(args).last_update, "lastUpdate")
-    where = {
-        "AND": [
-            {"updated_at": {"gte": to_api_time(last_update), "lte": to_api_time(datetime.now(timezone.utc))}},
-            {"status": {"in": FETCH_STATUSES}},
-        ]
-    }
+    where = {"AND": [{"updated_at": {"gte": to_api_time(last_update), "lte": to_api_time(datetime.now(timezone.utc))}}]}
     ids: list[str] = []
     for page in range(MAX_MODIFIED_PAGES):
         response = client.list_incidents(where=where, select=TEST_SELECT, skip=page * MAX_PAGE_SIZE, take=MAX_PAGE_SIZE)

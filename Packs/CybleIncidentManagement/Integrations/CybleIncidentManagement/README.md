@@ -27,11 +27,11 @@ The API key needs access to the Cyble Vision Incident Management service.
 
 ## Fetching incidents
 
-Each fetch reads the Vision incidents updated since the previous fetch and creates a Cortex incident (an alert in Cortex XSIAM) of type **Cyble Incident** for each one published since then.
+Each fetch reads the Vision incidents updated since the previous fetch and creates a Cortex incident (an alert in Cortex XSIAM) of type **Cyble Incident** for each one that is new since then.
 
-- Vision statuses: `OPEN`, `IN_PROGRESS`, `CLOSED` and `PUBLISHED` are visible to the customer and can be fetched. `DRAFT`, `UNDER_REVIEW` and `REJECTED` are Cyble's review steps and are never fetched.
-- The status, severity and service filters are checked when the incident is published. An incident that matches a filter only later (for example, raised from MEDIUM to HIGH) is not fetched.
-- The incident time is when the incident was published in Vision.
+- All 7 Vision statuses can be fetched: `OPEN`, `IN_PROGRESS`, `CLOSED`, `UNDER_REVIEW`, `REJECTED`, `PUBLISHED` and `DRAFT`. Leaving **Statuses to fetch**, **Severities to fetch** or **Services to fetch** empty fetches all.
+- When `DRAFT` or `UNDER_REVIEW` is fetched (or no status is picked), an incident is fetched when it is created and its incident time is the creation time. Otherwise it is fetched when Cyble publishes it and its incident time is the publish time.
+- The filters are checked when the incident is first fetched. An incident that matches a filter only later (for example, raised from MEDIUM to HIGH) is not fetched.
 - Vision severities map to Cortex severities: LOW 1, MEDIUM 2, HIGH 3, CRITICAL 4.
 
 ## Incident fields

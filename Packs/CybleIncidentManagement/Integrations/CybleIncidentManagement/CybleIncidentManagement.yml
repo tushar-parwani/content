@@ -60,15 +60,17 @@ configuration:
   section: Collect
 - display: Statuses to fetch
   name: fetch_status
-  defaultvalue: OPEN,PUBLISHED,IN_PROGRESS
   type: 16
   options:
   - OPEN
-  - PUBLISHED
   - IN_PROGRESS
   - CLOSED
+  - UNDER_REVIEW
+  - REJECTED
+  - PUBLISHED
+  - DRAFT
   required: false
-  additionalinfo: Checked when an incident is published. Draft, under-review and rejected incidents are never fetched.
+  additionalinfo: Leave empty to fetch all statuses. Checked when the incident first appears in Vision.
   section: Collect
 - display: Severities to fetch
   name: fetch_severity
