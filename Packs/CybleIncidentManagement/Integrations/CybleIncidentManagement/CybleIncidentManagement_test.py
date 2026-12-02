@@ -462,6 +462,21 @@ def test_get_remote_data_new_comments_and_close(client, requests_mock):
     assert close["Contents"]["closeReason"] == "Resolved"
 
 
+def test_get_remote_data_keeps_cortex_values_when_api_leaves_fields_out(client, requests_mock):
+    """The API sometimes returns an incident without title, status and severity: nothing is cleared or closed."""
+    requests_mock.post(
+        API + "/incident/details",
+        json={"success": True, "data": {"incidentInfo": {"id": "CY0001", "resolution": None, "alert_ids": ["a1"]}}},
+    )
+
+    result = get_remote_data_command(client, {"id": "CY0001", "lastUpdate": "2026-11-20T00:00:00Z"}, {"close_incident": "true"})
+
+    for key in ("title", "status", "severity", "severity_score", "resolution", "published_at"):
+        assert key not in result.mirrored_object
+    assert result.mirrored_object["alert_ids"] == ["a1"]
+    assert result.entries == []
+
+
 def test_get_remote_data_no_close_when_disabled(client, requests_mock):
     requests_mock.post(API + "/incident/details", json=DETAILS)
 

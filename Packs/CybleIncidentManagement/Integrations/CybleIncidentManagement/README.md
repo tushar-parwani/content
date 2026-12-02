@@ -18,7 +18,7 @@ The API key needs access to the Cyble Vision Incident Management service.
 | Incidents Fetch Interval |  | False |
 | First fetch time | How far back the first fetch goes, for example "3 days" or "2026-11-01T00:00:00Z". Incidents published before this are not fetched. | False |
 | Maximum incidents per fetch | 1 to 200. | False |
-| Statuses to fetch | Checked when an incident is published. Draft, under-review and rejected incidents are never fetched. | False |
+| Statuses to fetch | Leave empty to fetch all statuses. Checked when the incident first appears in Vision. | False |
 | Severities to fetch | Leave empty to fetch all severities. | False |
 | Services to fetch | Comma-separated Vision services, for example darkweb_data_breaches. Leave empty to fetch all. | False |
 | Incident Mirroring Direction | Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status changes to Vision. | False |

@@ -405,13 +405,15 @@ def mirror_fields(params: dict) -> dict:
 
 def with_mapper_fields(incident: dict) -> dict:
     """The incident plus values the incoming mapper reads as they are: Cortex severity, publish time, name lists."""
-    return {
+    fields = {
         **incident,
-        "severity_score": SEVERITY_TO_CORTEX.get(incident.get("severity") or "", 0),
         "published_at": incident.get("reviewed_at") if incident.get("is_published") else None,
         "service_names": sorted(incident.get("services") or {}),
         "alert_type_names": sorted(incident.get("alert_types") or {}),
     }
+    if incident.get("severity") in SEVERITY_TO_CORTEX:
+        fields["severity_score"] = SEVERITY_TO_CORTEX[incident["severity"]]
+    return fields
 
 
 def to_cortex_incident(incident: dict, params: dict, occurred: datetime) -> dict:
@@ -419,7 +421,7 @@ def to_cortex_incident(incident: dict, params: dict, occurred: datetime) -> dict
     return {
         "name": incident.get("title") or incident.get("id"),
         "occurred": raw["occurred_at"],
-        "severity": raw["severity_score"],
+        "severity": raw.get("severity_score", 0),
         "dbotMirrorId": incident.get("id"),
         "rawJSON": json.dumps({**raw, **mirror_fields(params)}),
     }
@@ -540,8 +542,10 @@ def get_remote_data_command(client: Client, args: dict, params: dict) -> GetRemo
         entries.append(close_entry(incident))
 
     demisto.debug(f"Mirroring in incident {incident_id}: status {incident.get('status')}, {len(entries)} entries")
-    # The mirror settings go along so the incoming mapper keeps them.
-    mirrored = {**with_mapper_fields(incident), **mirror_fields(params)}
+    # The API sometimes leaves out fields such as title, status and severity. Leaving them out here too keeps
+    # the values Cortex already has instead of clearing them. The mirror settings go along so the mapper keeps them.
+    mirrored = {key: value for key, value in with_mapper_fields(incident).items() if value is not None}
+    mirrored.update(mirror_fields(params))
     return GetRemoteDataResponse(mirrored_object=mirrored, entries=entries)
 
 
