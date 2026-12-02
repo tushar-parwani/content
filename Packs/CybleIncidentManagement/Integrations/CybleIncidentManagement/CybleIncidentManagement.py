@@ -37,7 +37,6 @@ INCIDENT_SELECT = {
 SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 # Customer flow: OPEN -> IN_PROGRESS -> CLOSED. Cyble review flow: DRAFT / UNDER_REVIEW -> PUBLISHED or REJECTED.
 STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED", "UNDER_REVIEW", "REJECTED", "PUBLISHED", "DRAFT"]
-UPDATABLE_STATUSES = ["IN_PROGRESS", "CLOSED"]
 RESOLUTIONS = ["REMEDIATION_DONE", "REMEDIATION_NOT_REQUIRED"]
 
 MAX_PAGE_SIZE = 1000
@@ -340,7 +339,7 @@ def create_incident_command(client: Client, args: dict) -> CommandResults:
 
 def update_incident_status_command(client: Client, args: dict) -> CommandResults:
     incident_id = args["incident_id"]
-    status = choice_list(args.get("status"), UPDATABLE_STATUSES, "status")
+    status = choice_list(args.get("status"), STATUSES, "status")
     resolution = choice_list(args.get("resolution"), RESOLUTIONS, "resolution")
     if len(status) != 1 or len(resolution) > 1:
         raise DemistoException("Give exactly one status and at most one resolution.")
@@ -601,7 +600,7 @@ def close_resolution(delta: dict, data: dict) -> str:
 
 
 def update_remote_system_command(client: Client, args: dict, params: dict) -> str:
-    """Sends a Cortex close, or a status set through the outgoing mapper, to Vision.
+    """Sends a Cortex close, or a status or resolution set through the outgoing mapper, to Vision.
 
     Comments typed in Cortex are not sent: the API has no endpoint to add a comment.
     """
@@ -617,29 +616,28 @@ def update_remote_system_command(client: Client, args: dict, params: dict) -> st
         return incident_id
 
     status, resolution, reason = None, None, None
-    resolution_changed = False
+    closed_in_cortex = False
     mapped_status = str(delta.get("status") or "").upper()
     mapped_resolution = str(delta.get("resolution") or data.get("resolution") or "").upper()
     if parsed.inc_status == IncidentStatus.DONE and argToBoolean(params.get("close_out", False)):
-        status = "CLOSED"
+        status, closed_in_cortex = "CLOSED", True
         resolution = close_resolution(delta, data)
         reason = delta.get("closeNotes") or data.get("closeNotes") or "Closed in Cortex."
-    elif mapped_status in UPDATABLE_STATUSES:
-        status = mapped_status
-        resolution = mapped_resolution if status == "CLOSED" and mapped_resolution in RESOLUTIONS else None
-    elif "resolution" in delta and str(data.get("status") or "").upper() == "CLOSED" and mapped_resolution in RESOLUTIONS:
-        # Only the resolution changed on a closed incident.
-        status, resolution, resolution_changed = "CLOSED", mapped_resolution, True
-    if not status:
-        demisto.debug(
-            f"Nothing sent for {incident_id}: Vision only accepts status {' or '.join(UPDATABLE_STATUSES)} "
-            "(with a resolution when CLOSED) or a Cortex close."
-        )
+    elif mapped_status in STATUSES or ("resolution" in delta and mapped_resolution in RESOLUTIONS):
+        # A status or resolution set in Cortex (Cyble IM Status / Cyble IM Resolution), sent with the
+        # status change reason typed alongside it (Cyble IM Status Change Reason).
+        status = mapped_status if mapped_status in STATUSES else str(data.get("status") or "").upper()
+        if "resolution" in delta or status == "CLOSED":
+            resolution = mapped_resolution if mapped_resolution in RESOLUTIONS else None
+        reason = delta.get("reason") or data.get("reason") or None
+    if status not in STATUSES:
+        demisto.debug(f"Nothing sent for {incident_id}: no Vision status or resolution change, and not closed in Cortex.")
         return incident_id
 
     # Skip when Vision already has this, so a change mirrored in from Vision (such as a close) is not sent back.
     current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {})
-    if current.get("status") == status and (not resolution_changed or current.get("resolution") == resolution):
+    same_resolution = closed_in_cortex or not resolution or current.get("resolution") == resolution
+    if current.get("status") == status and same_resolution:
         demisto.debug(f"Incident {incident_id} is already {status} {resolution or ''} in Vision")
         return incident_id
 
@@ -651,8 +649,9 @@ def update_remote_system_command(client: Client, args: dict, params: dict) -> st
 def get_mapping_fields_command() -> GetMappingFieldsResponse:
     """Vision fields the outgoing mapper can write."""
     scheme = SchemeTypeMapping(type_name="Cyble Incident")
-    scheme.add_field("status", "New status: IN_PROGRESS or CLOSED.")
-    scheme.add_field("resolution", "Resolution when closing: REMEDIATION_DONE or REMEDIATION_NOT_REQUIRED.")
+    scheme.add_field("status", f"New status: {', '.join(STATUSES)}.")
+    scheme.add_field("resolution", f"Resolution: {', '.join(RESOLUTIONS)}.")
+    scheme.add_field("reason", "Reason for the status or resolution change.")
     return GetMappingFieldsResponse([scheme])
 
 

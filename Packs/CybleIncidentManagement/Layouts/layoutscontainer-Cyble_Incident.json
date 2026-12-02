@@ -90,10 +90,21 @@
                             {
                                 "dropEffect": "move",
                                 "endCol": 2,
+                                "fieldId": "cybleimstatuschangereason",
+                                "height": 53,
+                                "id": "cyble-im-details-cybleimstatuschangereason",
+                                "index": 5,
+                                "listId": "caseinfoid-cyble-im-details",
+                                "sectionItemType": "field",
+                                "startCol": 0
+                            },
+                            {
+                                "dropEffect": "move",
+                                "endCol": 2,
                                 "fieldId": "occurred",
                                 "height": 22,
                                 "id": "cyble-im-details-occurred",
-                                "index": 5,
+                                "index": 6,
                                 "listId": "caseinfoid-cyble-im-details",
                                 "sectionItemType": "field",
                                 "startCol": 0
@@ -104,7 +115,7 @@
                                 "fieldId": "cybleimpublishedat",
                                 "height": 22,
                                 "id": "cyble-im-details-cybleimpublishedat",
-                                "index": 6,
+                                "index": 7,
                                 "listId": "caseinfoid-cyble-im-details",
                                 "sectionItemType": "field",
                                 "startCol": 0
@@ -115,7 +126,7 @@
                                 "fieldId": "cybleimclosedat",
                                 "height": 22,
                                 "id": "cyble-im-details-cybleimclosedat",
-                                "index": 7,
+                                "index": 8,
                                 "listId": "caseinfoid-cyble-im-details",
                                 "sectionItemType": "field",
                                 "startCol": 0
@@ -126,7 +137,7 @@
                                 "fieldId": "owner",
                                 "height": 22,
                                 "id": "cyble-im-details-owner",
-                                "index": 8,
+                                "index": 9,
                                 "listId": "caseinfoid-cyble-im-details",
                                 "sectionItemType": "field",
                                 "startCol": 0
@@ -285,6 +296,10 @@
                     },
                     {
                         "fieldId": "incident_cybleimresolution",
+                        "isVisible": true
+                    },
+                    {
+                        "fieldId": "incident_cybleimstatuschangereason",
                         "isVisible": true
                     }
                 ],

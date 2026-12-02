@@ -11,6 +11,9 @@
                 },
                 "resolution": {
                     "simple": "cybleimresolution"
+                },
+                "reason": {
+                    "simple": "cybleimstatuschangereason"
                 }
             }
         }

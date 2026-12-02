@@ -1,0 +1,31 @@
+{
+    "id": "incident_cybleimstatuschangereason",
+    "version": -1,
+    "name": "Cyble IM Status Change Reason",
+    "ownerOnly": false,
+    "description": "Reason sent to Cyble Vision with a change of Cyble IM Status or Cyble IM Resolution. Fill it in the same edit as the change.",
+    "cliName": "cybleimstatuschangereason",
+    "type": "longText",
+    "closeForm": false,
+    "editForm": true,
+    "required": false,
+    "neverSetAsRequired": false,
+    "isReadOnly": false,
+    "useAsKpi": false,
+    "locked": false,
+    "system": false,
+    "content": true,
+    "group": 0,
+    "hidden": false,
+    "openEnded": false,
+    "associatedTypes": [
+        "Cyble Incident"
+    ],
+    "associatedToAll": false,
+    "unmapped": false,
+    "unsearchable": true,
+    "caseInsensitive": true,
+    "sla": 0,
+    "threshold": 72,
+    "fromVersion": "6.10.0"
+}

@@ -100,7 +100,7 @@ configuration:
   - Outgoing
   - Incoming And Outgoing
   required: false
-  additionalinfo: Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status changes to Vision.
+  additionalinfo: Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status, resolution and reason changes to Vision.
   section: Collect
 - display: Close the Cortex incident when it is closed in Cyble Vision
   name: close_incident
@@ -482,10 +482,15 @@ script:
       required: true
       auto: PREDEFINED
       predefined:
+      - OPEN
       - IN_PROGRESS
       - CLOSED
+      - UNDER_REVIEW
+      - REJECTED
+      - PUBLISHED
+      - DRAFT
     - name: resolution
-      description: Resolution, used when closing.
+      description: Resolution, usually set when closing.
       required: false
       auto: PREDEFINED
       predefined:

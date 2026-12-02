@@ -1,5 +1,8 @@
 Pull Cyble Vision incidents into Cortex and keep their status in sync with Vision.
-This integration was integrated and tested with version xx of CybleIncidentManagement.
+
+Cyble Vision groups related alerts (leaked credentials, phishing domains, dark web mentions and so on) into incidents. This integration fetches those incidents into Cortex XSOAR and Cortex XSIAM on an interval and keeps them in sync with Vision both ways.
+
+The API key needs access to the Cyble Vision Incident Management service.
 
 ## Configure Cyble Incident Management in Cortex
 
@@ -18,9 +21,50 @@ This integration was integrated and tested with version xx of CybleIncidentManag
 | Statuses to fetch | Leave empty to fetch all statuses. Checked when the incident first appears in Vision. | False |
 | Severities to fetch | Leave empty to fetch all severities. | False |
 | Services to fetch | Comma-separated Vision services, for example darkweb_data_breaches. Leave empty to fetch all. | False |
-| Incident Mirroring Direction | Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status changes to Vision. | False |
+| Incident Mirroring Direction | Incoming brings Vision status, severity and comment changes into Cortex. Outgoing sends Cortex closes and status, resolution and reason changes to Vision. | False |
 | Close the Cortex incident when it is closed in Cyble Vision |  | False |
 | Close the Cyble Vision incident when it is closed in Cortex |  | False |
+
+## Fetching incidents
+
+Each fetch reads the Vision incidents updated since the previous fetch and creates a Cortex incident (an alert in Cortex XSIAM) of type **Cyble Incident** for each one that is new since then.
+
+- All 7 Vision statuses can be fetched: `OPEN`, `IN_PROGRESS`, `CLOSED`, `UNDER_REVIEW`, `REJECTED`, `PUBLISHED` and `DRAFT`. Leaving **Statuses to fetch**, **Severities to fetch** or **Services to fetch** empty fetches all.
+- When `DRAFT` or `UNDER_REVIEW` is fetched (or no status is picked), an incident is fetched when it is created and its incident time is the creation time. Otherwise it is fetched when Cyble publishes it and its incident time is the publish time.
+- The filters are checked when the incident is first fetched. An incident that matches a filter only later (for example, raised from MEDIUM to HIGH) is not fetched.
+- Vision severities map to Cortex severities: LOW 1, MEDIUM 2, HIGH 3, CRITICAL 4.
+
+## Incident fields
+
+The pack adds the **Cyble Incident** type, a layout and these fields, filled by the **Cyble Incident Management - Incoming Mapper**:
+
+| **Field** | **From Vision** |
+| --- | --- |
+| Cyble IM Incident ID | Incident ID |
+| Cyble IM Status | Status |
+| Cyble IM Resolution | Resolution when closed |
+| Cyble IM Reason | Why the incident was raised |
+| Cyble IM Alert IDs | IDs of the alerts in the incident |
+| Cyble IM Services | Services of the alerts |
+| Cyble IM Alert Types | Types of the alerts |
+| Cyble IM Published At | When the incident was published |
+| Cyble IM Reviewed By | Cyble reviewer |
+| Cyble IM Closed At | When the incident was closed |
+
+**Cyble IM Status Change Reason** is filled in by the analyst, not by Vision: it is sent to Vision as the reason for a status or resolution change made in the same edit.
+
+## Mirroring
+
+Set **Incident Mirroring Direction** on the instance. Mirroring applies to incidents fetched after it is set.
+
+- **Incoming (Vision to Cortex):** status, severity and the other incident fields, plus new Vision comments as war room notes. When Vision closes the incident, the Cortex incident is closed too (if **Close the Cortex incident when it is closed in Cyble Vision** is selected): `REMEDIATION_DONE` becomes the close reason *Resolved*, `REMEDIATION_NOT_REQUIRED` becomes *Other*.
+- **Outgoing (Cortex to Vision)**, through the **Cyble Incident Management - Outgoing Mapper**:
+  - Changing **Cyble IM Status** to any Vision status sends that status.
+  - Changing **Cyble IM Resolution** sends that resolution, with the incident's current status.
+  - **Cyble IM Status Change Reason**, filled in the same edit, is sent as the reason. A reason on its own is not sent.
+  - Closing the incident in Cortex closes it in Vision (if **Close the Cyble Vision incident when it is closed in Cortex** is selected). The close reason *Resolved* becomes `REMEDIATION_DONE` and any other reason `REMEDIATION_NOT_REQUIRED`; the close notes are sent as the reason.
+  - Severity, title and other fields cannot be changed through the Vision API and stay in Cortex.
+- Comments added in Cortex are not sent to Vision.
 
 ## Commands
 
@@ -71,6 +115,69 @@ List Cyble Vision incidents, newest first.
 | CybleIncidentManagement.Incident.services | Unknown | Number of linked alerts per Vision service. | 
 | CybleIncidentManagement.Incident.alert_types | Unknown | Number of linked alerts per alert type. | 
 
+#### Command example
+```!cyble-im-incident-list status=PUBLISHED,IN_PROGRESS severity=HIGH,CRITICAL created_from="400 days" page_size=3```
+#### Context Example
+```json
+{
+    "CybleIncidentManagement": {
+        "Incident": [
+            {
+                "id": "CY00021793342818458",
+                "title": "Leaked credentials for example.com",
+                "status": "IN_PROGRESS",
+                "severity": "HIGH",
+                "reason": "Employee credentials found on a dark web forum",
+                "resolution": null,
+                "alert_ids": [
+                    "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c",
+                    "1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d"
+                ],
+                "created_at": "2026-10-30T06:46:58.457Z",
+                "updated_at": "2026-11-12T12:47:42.060Z",
+                "reviewed_at": "2026-10-30T06:47:45.637Z",
+                "is_published": true,
+                "services": {
+                    "darkweb_data_breaches": 2
+                },
+                "alert_types": {
+                    "darkweb_intelligence": 2
+                }
+            },
+            {
+                "id": "CY00021792741620861",
+                "title": "Phishing domain impersonating example.com",
+                "status": "PUBLISHED",
+                "severity": "CRITICAL",
+                "reason": "Employee credentials found on a dark web forum",
+                "resolution": null,
+                "alert_ids": [
+                    "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c"
+                ],
+                "created_at": "2026-10-23T07:47:00.860Z",
+                "updated_at": "2026-11-13T04:43:14.711Z",
+                "reviewed_at": "2026-10-23T07:48:50.157Z",
+                "is_published": true,
+                "services": {
+                    "phishing": 1
+                },
+                "alert_types": {
+                    "brand_intelligence": 1
+                }
+            }
+        ]
+    }
+}
+```
+
+#### Human Readable Output
+
+>### Cyble Vision incidents (page 1, 2 of 2)
+>|Id|Title|Severity|Status|Alerts|Created At|Updated At|Reviewed At|
+>|---|---|---|---|---|---|---|---|
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
+>| CY00021792741620861 | Phishing domain impersonating example.com | CRITICAL | PUBLISHED | 1 | 2026-10-23T07:47:00.860Z | 2026-11-13T04:43:14.711Z | 2026-10-23T07:48:50.157Z |
+
 ### cyble-im-incident-get
 
 ***
@@ -113,6 +220,58 @@ Get a Cyble Vision incident with its comments and attachments.
 | CybleIncidentManagement.Incident.comments.lastname | String | Comment author's last name. | 
 | CybleIncidentManagement.Incident.attachments.category | String | Attachment category. | 
 | CybleIncidentManagement.Incident.attachments.signed_url | String | Temporary download link of the attachment. | 
+
+#### Command example
+```!cyble-im-incident-get incident_id=CY00021793342818458```
+#### Context Example
+```json
+{
+    "CybleIncidentManagement": {
+        "Incident": {
+            "id": "CY00021793342818458",
+            "title": "Leaked credentials for example.com",
+            "status": "IN_PROGRESS",
+            "severity": "HIGH",
+            "reason": "Employee credentials found on a dark web forum",
+            "resolution": null,
+            "alert_ids": [
+                "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c",
+                "1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d"
+            ],
+            "created_at": "2026-10-30T06:46:58.457Z",
+            "updated_at": "2026-11-12T12:47:42.060Z",
+            "reviewed_at": "2026-10-30T06:47:45.637Z",
+            "is_published": true,
+            "services": {
+                "darkweb_data_breaches": 2
+            },
+            "alert_types": {
+                "darkweb_intelligence": 2
+            },
+            "comments": [
+                {
+                    "created_at": "2026-11-12T06:05:36.556Z",
+                    "content": "Resetting the affected passwords.",
+                    "firstname": "Jane",
+                    "lastname": "Doe"
+                }
+            ],
+            "attachments": []
+        }
+    }
+}
+```
+
+#### Human Readable Output
+
+>### Cyble Vision incident CY00021793342818458
+>|Id|Title|Severity|Status|Alerts|Created At|Updated At|Reviewed At|Reason|Services|Alert Types|
+>|---|---|---|---|---|---|---|---|---|---|---|
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z | Employee credentials found on a dark web forum | darkweb_data_breaches: 2 | darkweb_intelligence: 2 |
+>### Comments
+>|Created At|Author|Content|
+>|---|---|---|
+>| 2026-11-12T06:05:36.556Z | Jane Doe | Resetting the affected passwords. |
 
 ### cyble-im-incident-alerts-list
 
@@ -162,6 +321,46 @@ List the Vision alerts linked to a Cyble Vision incident.
 | CybleIncidentManagement.IncidentAlert.bucket_name | String | Name of the bucket the alert belongs to. | 
 | CybleIncidentManagement.IncidentAlert.company_id | String | ID of the customer company. | 
 
+#### Command example
+```!cyble-im-incident-alerts-list incident_id=CY00021793342818458 page_size=2```
+#### Context Example
+```json
+{
+    "CybleIncidentManagement": {
+        "IncidentAlert": [
+            {
+                "id": "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c",
+                "title": "Credentials of example.com on a dark web forum",
+                "service": "darkweb_data_breaches",
+                "keyword_name": "example.com",
+                "severity": "HIGH",
+                "status": "UNREVIEWED",
+                "created_at": "2026-10-29T18:02:11.000Z",
+                "incident_id": "CY00021793342818458"
+            },
+            {
+                "id": "1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d",
+                "title": "Combolist with example.com accounts",
+                "service": "darkweb_data_breaches",
+                "keyword_name": "example.com",
+                "severity": "HIGH",
+                "status": "UNREVIEWED",
+                "created_at": "2026-10-29T18:02:11.000Z",
+                "incident_id": "CY00021793342818458"
+            }
+        ]
+    }
+}
+```
+
+#### Human Readable Output
+
+>### Alerts of Cyble Vision incident CY00021793342818458 (page 1)
+>|Id|Title|Service|Keyword Name|Severity|Status|Created At|
+>|---|---|---|---|---|---|---|
+>| 0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c | Credentials of example.com on a dark web forum | darkweb_data_breaches | example.com | HIGH | UNREVIEWED | 2026-10-29T18:02:11.000Z |
+>| 1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d | Combolist with example.com accounts | darkweb_data_breaches | example.com | HIGH | UNREVIEWED | 2026-10-29T18:02:11.000Z |
+
 ### cyble-im-incident-create
 
 ***
@@ -203,6 +402,39 @@ Create a Cyble Vision incident from Vision alerts.
 | CybleIncidentManagement.Incident.services | Unknown | Number of linked alerts per Vision service. | 
 | CybleIncidentManagement.Incident.alert_types | Unknown | Number of linked alerts per alert type. | 
 
+#### Command example
+```!cyble-im-incident-create title="Leaked credentials for example.com" reason="Credentials found on a dark web forum" severity=HIGH alert_ids=0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c,1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d service=darkweb_data_breaches```
+#### Context Example
+```json
+{
+    "CybleIncidentManagement": {
+        "Incident": {
+            "id": "CY00021794550000001",
+            "title": "Leaked credentials for example.com",
+            "status": "OPEN",
+            "severity": "HIGH",
+            "reason": "Employee credentials found on a dark web forum",
+            "resolution": null,
+            "alert_ids": [
+                "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c",
+                "1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d"
+            ],
+            "created_at": "2026-11-30T08:00:00.000Z",
+            "updated_at": "2026-11-30T08:00:00.000Z",
+            "reviewed_at": null,
+            "is_published": null
+        }
+    }
+}
+```
+
+#### Human Readable Output
+
+>### Created Cyble Vision incident CY00021794550000001
+>|Id|Title|Severity|Status|Alerts|Created At|Updated At|
+>|---|---|---|---|---|---|---|
+>| CY00021794550000001 | Leaked credentials for example.com | HIGH | OPEN | 2 | 2026-11-30T08:00:00.000Z | 2026-11-30T08:00:00.000Z |
+
 ### cyble-im-incident-status-update
 
 ***
@@ -217,8 +449,8 @@ Change the status of a Cyble Vision incident.
 | **Argument Name** | **Description** | **Required** |
 | --- | --- | --- |
 | incident_id | Incident ID. | Required | 
-| status | New status. Possible values are: IN_PROGRESS, CLOSED. | Required | 
-| resolution | Resolution, used when closing. Possible values are: REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED. | Optional | 
+| status | New status. Possible values are: OPEN, IN_PROGRESS, CLOSED, UNDER_REVIEW, REJECTED, PUBLISHED, DRAFT. | Required | 
+| resolution | Resolution, usually set when closing. Possible values are: REMEDIATION_DONE, REMEDIATION_NOT_REQUIRED. | Optional | 
 | reason | Note explaining the change. | Optional | 
 
 #### Context Output
@@ -242,6 +474,40 @@ Change the status of a Cyble Vision incident.
 | CybleIncidentManagement.Incident.is_published | Boolean | Whether the incident is published to the customer. | 
 | CybleIncidentManagement.Incident.services | Unknown | Number of linked alerts per Vision service. | 
 | CybleIncidentManagement.Incident.alert_types | Unknown | Number of linked alerts per alert type. | 
+
+#### Command example
+```!cyble-im-incident-status-update incident_id=CY00021793342818458 status=CLOSED resolution=REMEDIATION_DONE reason="Passwords reset"```
+#### Context Example
+```json
+{
+    "CybleIncidentManagement": {
+        "Incident": {
+            "id": "CY00021793342818458",
+            "title": "Leaked credentials for example.com",
+            "status": "CLOSED",
+            "severity": "HIGH",
+            "reason": "Employee credentials found on a dark web forum",
+            "resolution": "REMEDIATION_DONE",
+            "alert_ids": [
+                "0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c",
+                "1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d"
+            ],
+            "created_at": "2026-10-30T06:46:58.457Z",
+            "updated_at": "2026-11-12T12:47:42.060Z",
+            "reviewed_at": "2026-10-30T06:47:45.637Z",
+            "is_published": true,
+            "closed_at": "2026-11-30T09:00:00.000Z"
+        }
+    }
+}
+```
+
+#### Human Readable Output
+
+>### Cyble Vision incident CY00021793342818458 is now CLOSED
+>|Id|Title|Severity|Status|Resolution|Alerts|Created At|Updated At|Reviewed At|
+>|---|---|---|---|---|---|---|---|---|
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | CLOSED | REMEDIATION_DONE | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
 
 ### get-remote-data
 
@@ -314,22 +580,3 @@ Returns the Cyble Vision fields the outgoing mapper can set.
 #### Context Output
 
 There is no context output for this command.
-## Incident Mirroring
-
-You can enable incident mirroring between Cortex XSOAR incidents and Cyble Incident Management corresponding events (available from Cortex XSOAR version 6.0.0).
-To set up the mirroring:
-1. Enable *Fetching incidents* in your instance configuration.
-2. In the *Mirroring Direction* integration parameter, select in which direction the incidents should be mirrored:
-
-    | **Option** | **Description** |
-    | --- | --- |
-    | None | Turns off incident mirroring. |
-    | Incoming | Any changes in Cyble Incident Management events (mirroring incoming fields) will be reflected in Cortex XSOAR incidents. |
-    | Outgoing | Any changes in Cortex XSOAR incidents will be reflected in Cyble Incident Management events (outgoing mirrored fields). |
-    | Incoming And Outgoing | Changes in Cortex XSOAR incidents and Cyble Incident Management events will be reflected in both directions. |
-
-3. Optional: Check the *Close Mirrored XSOAR Incident* integration parameter to close the Cortex XSOAR incident when the corresponding event is closed in Cyble Incident Management.
-4. Optional: Check the *Close Mirrored Cyble Incident Management event* integration parameter to close them when the corresponding Cortex XSOAR incident is closed.
-
-Newly fetched incidents will be mirrored in the chosen direction. However, this selection does not affect existing incidents.
-**Important Note:** To ensure the mirroring works as expected, mappers are required, both for incoming and outgoing, to map the expected fields in Cortex XSOAR and Cyble Incident Management.

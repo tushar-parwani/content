@@ -246,7 +246,7 @@ def test_update_incident_status_without_optional_fields(client, requests_mock):
     assert requests_mock.last_request.json() == {"incidentId": "CY0001", "status": "IN_PROGRESS"}
 
 
-@pytest.mark.parametrize("status", ["PUBLISHED", "OPEN", ""])
+@pytest.mark.parametrize("status", ["OPENED", "RESOLVED", ""])
 def test_update_incident_status_bad_status(client, status):
     with pytest.raises(Exception):
         update_incident_status_command(client, {"incident_id": "CY0001", "status": status})
@@ -589,7 +589,7 @@ def test_update_remote_system_nothing_to_send(client, requests_mock, args, param
 
 def test_get_mapping_fields():
     fields = get_mapping_fields_command().extract_mapping()
-    assert set(fields["Cyble Incident"]) == {"status", "resolution"}
+    assert set(fields["Cyble Incident"]) == {"status", "resolution", "reason"}
 
 
 def test_update_remote_system_resolution_only_on_closed(client, requests_mock):
@@ -614,10 +614,12 @@ def test_update_remote_system_resolution_only_on_closed(client, requests_mock):
     assert update.last_request.json() == {"incidentId": "CY0001", "status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED"}
 
 
-def test_update_remote_system_resolution_only_on_open_is_not_sent(client, requests_mock):
-    """A resolution is only meaningful on a closed incident (the case seen on the test server)."""
-    details = requests_mock.post(API + "/incident/details", json={})
-    update = requests_mock.put(API + "/incident/status", json={})
+def test_update_remote_system_resolution_only_on_open_incident(client, requests_mock):
+    """Any resolution change is sent, with the incident's current status."""
+    requests_mock.post(
+        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "UNDER_REVIEW"}}}
+    )
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
 
     update_remote_system_command(
         client,
@@ -631,5 +633,56 @@ def test_update_remote_system_resolution_only_on_open_is_not_sent(client, reques
         {},
     )
 
+    assert update.last_request.json() == {
+        "incidentId": "CY0001",
+        "status": "UNDER_REVIEW",
+        "resolution": "REMEDIATION_NOT_REQUIRED",
+    }
+
+
+@pytest.mark.parametrize("new_status", ["UNDER_REVIEW", "REJECTED", "PUBLISHED", "DRAFT", "OPEN"])
+def test_update_remote_system_any_status_with_reason(client, requests_mock, new_status):
+    """Cyble IM Status set to any status is sent with Cyble IM Status Change Reason; a stale resolution is not."""
+    requests_mock.post(
+        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "IN_PROGRESS"}}}
+    )
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"status": new_status.lower(), "reason": "Needs another look"},
+            "data": {"status": new_status, "resolution": "REMEDIATION_DONE", "reason": "Needs another look"},
+        },
+        {},
+    )
+
+    assert update.last_request.json() == {"incidentId": "CY0001", "status": new_status, "reason": "Needs another look"}
+
+
+def test_update_remote_system_reason_alone_is_not_sent(client, requests_mock):
+    """Vision takes a reason only with a status change."""
+    details = requests_mock.post(API + "/incident/details", json={})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"reason": "x"},
+            "data": {"status": "OPEN"},
+        },
+        {},
+    )
+
     assert not details.called
-    assert not update.called
+
+
+def test_get_mapping_fields_lists_all_statuses():
+    fields = get_mapping_fields_command().extract_mapping()["Cyble Incident"]
+    assert "UNDER_REVIEW" in fields["status"]
+    assert "reason" in fields
