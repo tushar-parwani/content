@@ -150,6 +150,9 @@ def test_module(client: Client) -> str:
         status = e.res.status_code if e.res is not None else None
         if status == 401:
             return "Authorization error: check the API key."
+        if status == 403 and "json" not in (e.res.headers.get("Content-Type") or ""):
+            # An HTML 403 comes from the firewall in front of the API, not from the API.
+            return "The request was blocked before reaching the Cyble API (HTTP 403). Ask Cyble to allow this server's IP."
         if status == 403:
             return "The API key does not have access to the Incident Management service."
         raise

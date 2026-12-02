@@ -38,9 +38,23 @@ def test_test_module_ok(client, requests_mock):
     ],
 )
 def test_test_module_auth_errors(client, requests_mock, status, message):
-    requests_mock.post(INCIDENTS_URL, status_code=status, json={"error": {"statusCode": status}})
+    requests_mock.post(
+        INCIDENTS_URL, status_code=status, json={"error": {"statusCode": status}}, headers={"Content-Type": "application/json"}
+    )
 
     assert check_connection(client) == message
+
+
+def test_test_module_firewall_block(client, requests_mock):
+    """An HTML 403 (Cloudflare block page) is not an API key problem."""
+    requests_mock.post(
+        INCIDENTS_URL,
+        status_code=403,
+        text="<html>Attention Required! | Cloudflare</html>",
+        headers={"Content-Type": "text/html"},
+    )
+
+    assert "blocked before reaching the Cyble API" in check_connection(client)
 
 
 def test_test_module_other_error_raises(client, requests_mock):
