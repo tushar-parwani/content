@@ -189,10 +189,10 @@ List Cyble Vision incidents, newest first.
 #### Human Readable Output
 
 >### Cyble Vision incidents (page 1, 2 of 2)
->|Id|Title|Severity|Status|Alerts|Created At|Updated At|Reviewed At|
->|---|---|---|---|---|---|---|---|
->| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
->| CY00021792741620861 | Phishing domain impersonating example.com | CRITICAL | PUBLISHED | 1 | 2026-10-23T07:47:00.860Z | 2026-11-13T04:43:14.711Z | 2026-10-23T07:48:50.157Z |
+>|Id|Title|Severity|Status|Services|Alert Types|Alerts|Reason|Created At|Updated At|Reviewed At|
+>|---|---|---|---|---|---|---|---|---|---|---|
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | darkweb_data_breaches (2) | darkweb_intelligence (2) | 2 | Employee credentials found on a dark web forum | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
+>| CY00021792741620861 | Phishing domain impersonating example.com | CRITICAL | PUBLISHED | phishing (1) | brand_intelligence (1) | 1 | Employee credentials found on a dark web forum | 2026-10-23T07:47:00.860Z | 2026-11-13T04:43:14.711Z | 2026-10-23T07:48:50.157Z |
 
 ### cyble-im-incident-get
 
@@ -281,9 +281,9 @@ Get a Cyble Vision incident with its comments and attachments.
 #### Human Readable Output
 
 >### Cyble Vision incident CY00021793342818458
->|Id|Title|Severity|Status|Alerts|Created At|Updated At|Reviewed At|Reason|Services|Alert Types|
+>|Id|Title|Severity|Status|Services|Alert Types|Alerts|Reason|Created At|Updated At|Reviewed At|
 >|---|---|---|---|---|---|---|---|---|---|---|
->| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z | Employee credentials found on a dark web forum | darkweb_data_breaches: 2 | darkweb_intelligence: 2 |
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | IN_PROGRESS | darkweb_data_breaches (2) | darkweb_intelligence (2) | 2 | Employee credentials found on a dark web forum | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
 >### Comments
 >|Created At|Author|Content|
 >|---|---|---|
@@ -447,9 +447,9 @@ Change the status of a Cyble Vision incident.
 #### Human Readable Output
 
 >### Cyble Vision incident CY00021793342818458 is now CLOSED
->|Id|Title|Severity|Status|Resolution|Alerts|Created At|Updated At|Reviewed At|
->|---|---|---|---|---|---|---|---|---|
->| CY00021793342818458 | Leaked credentials for example.com | HIGH | CLOSED | REMEDIATION_DONE | 2 | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
+>|Id|Title|Severity|Status|Resolution|Alerts|Reason|Created At|Updated At|Reviewed At|
+>|---|---|---|---|---|---|---|---|---|---|
+>| CY00021793342818458 | Leaked credentials for example.com | HIGH | CLOSED | REMEDIATION_DONE | 2 | Employee credentials found on a dark web forum | 2026-10-30T06:46:58.457Z | 2026-11-12T12:47:42.060Z | 2026-10-30T06:47:45.637Z |
 
 ### get-remote-data
 

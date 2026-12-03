@@ -118,6 +118,7 @@ def test_list_incidents_command_flattens_and_filters(client, requests_mock):
     assert {"service": {"in": ["leaked_credentials"]}} in body["where"]["AND"]
     assert result.outputs == [{**INFO, "services": {"leaked_credentials": 2}, "alert_types": {"darkweb_intelligence": 2}}]
     assert "page 2, 1 of 29" in result.readable_output
+    assert "| leaked_credentials (2) | darkweb_intelligence (2) | 2 |" in result.readable_output
 
 
 def test_list_incidents_created_from_only_sends_both_ends(client, requests_mock):

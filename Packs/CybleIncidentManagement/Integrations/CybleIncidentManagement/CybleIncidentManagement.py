@@ -40,7 +40,20 @@ STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED", "UNDER_REVIEW", "REJECTED", "PUBLIS
 RESOLUTIONS = ["REMEDIATION_DONE", "REMEDIATION_NOT_REQUIRED"]
 
 MAX_PAGE_SIZE = 1000
-INCIDENT_HEADERS = ["id", "title", "severity", "status", "resolution", "alerts", "created_at", "updated_at", "reviewed_at"]
+INCIDENT_HEADERS = [
+    "id",
+    "title",
+    "severity",
+    "status",
+    "resolution",
+    "services",
+    "alert_types",
+    "alerts",
+    "reason",
+    "created_at",
+    "updated_at",
+    "reviewed_at",
+]
 
 
 """ CLIENT """
@@ -129,8 +142,17 @@ def parse_incident_list(response: dict) -> tuple[list[dict], int]:
 
 
 def incident_row(incident: dict) -> dict:
-    """An incident for a readable table: alert ids shown as a count."""
-    return {**incident, "alerts": len(incident.get("alert_ids") or [])}
+    """An incident for a readable table: alert ids as a count, services and alert types as "name (count)"."""
+
+    def counts(value: Any) -> str | None:
+        return ", ".join(f"{name} ({count})" for name, count in value.items()) if isinstance(value, dict) and value else None
+
+    return {
+        **incident,
+        "alerts": len(incident.get("alert_ids") or []),
+        "services": counts(incident.get("services")),
+        "alert_types": counts(incident.get("alert_types")),
+    }
 
 
 """ COMMANDS """
@@ -207,7 +229,7 @@ def get_incident_command(client: Client, args: dict) -> CommandResults:
     readable = tableToMarkdown(
         f"Cyble Vision incident {incident_id}",
         incident_row(incident),
-        headers=INCIDENT_HEADERS + ["reason", "services", "alert_types"],
+        headers=INCIDENT_HEADERS,
         headerTransform=string_to_table_header,
         removeNull=True,
     )
