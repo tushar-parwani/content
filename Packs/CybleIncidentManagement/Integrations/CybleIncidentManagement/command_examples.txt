@@ -1,5 +1,4 @@
 !cyble-im-incident-list status=PUBLISHED,IN_PROGRESS severity=HIGH,CRITICAL created_from="400 days" page_size=3
 !cyble-im-incident-get incident_id=CY00021793342818458
 !cyble-im-incident-alerts-list incident_id=CY00021793342818458 page_size=2
-!cyble-im-incident-create title="Leaked credentials for example.com" reason="Credentials found on a dark web forum" severity=HIGH alert_ids=0b6e5c1a-2f4d-5e8a-9c3b-7d1e2f3a4b5c,1c7f6d2b-3a5e-5f9b-8d4c-8e2f3a4b5c6d service=darkweb_data_breaches
 !cyble-im-incident-status-update incident_id=CY00021793342818458 status=CLOSED resolution=REMEDIATION_DONE reason="Passwords reset"

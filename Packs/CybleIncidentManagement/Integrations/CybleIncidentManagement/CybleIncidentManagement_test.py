@@ -67,7 +67,6 @@ def test_test_module_other_error_raises(client, requests_mock):
 # ---------- read and write commands ----------
 
 from CybleIncidentManagement import (  # noqa: E402
-    create_incident_command,
     get_incident_command,
     list_incident_alerts_command,
     list_incidents_command,
@@ -189,36 +188,6 @@ def test_list_incident_alerts_command(client, requests_mock):
     body = requests_mock.last_request.json()
     assert body == {"incidentId": "CY0001", "skip": 0, "take": 5, "countOnly": False, "alert_ids": []}
     assert result.outputs == [{"id": "a1", "title": "Leak", "service": "leaked_credentials", "incident_id": "CY0001"}]
-
-
-def test_create_incident_command(client, requests_mock):
-    requests_mock.post(API + "/incident", json={"success": True, "data": {**INFO, "status": "OPEN"}})
-
-    result = create_incident_command(
-        client,
-        {"title": "T", "reason": "R", "severity": "high", "alert_ids": "a1, a2", "service": "darkweb_data_breaches"},
-    )
-
-    assert requests_mock.last_request.json() == {
-        "title": "T",
-        "reason": "R",
-        "severity": "HIGH",
-        "alert_ids": ["a1", "a2"],
-        "service": "darkweb_data_breaches",
-    }
-    assert result.outputs["id"] == "CY0001"
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        {"title": "T", "reason": "R", "severity": "HIGH", "alert_ids": "", "service": "s"},
-        {"title": "T", "reason": "R", "severity": "URGENT", "alert_ids": "a1", "service": "s"},
-    ],
-)
-def test_create_incident_bad_args(client, args):
-    with pytest.raises(Exception):
-        create_incident_command(client, args)
 
 
 def test_update_incident_status_command(client, requests_mock):

@@ -71,11 +71,6 @@ class Client(BaseClient):
         body = {"incidentId": incident_id, "skip": skip, "take": take, "countOnly": False, "alert_ids": []}
         return self._http_request("POST", "/incident/alerts", json_data=body)
 
-    def create_incident(self, title: str, reason: str, severity: str, alert_ids: list, service: str) -> dict:
-        """POST /incident: a new incident grouping the given Vision alerts."""
-        body = {"title": title, "reason": reason, "severity": severity, "alert_ids": alert_ids, "service": service}
-        return self._http_request("POST", "/incident", json_data=body)
-
     def update_incident_status(
         self, incident_id: str, status: str, reason: str | None = None, resolution: str | None = None
     ) -> dict:
@@ -301,38 +296,6 @@ def list_incident_alerts_command(client: Client, args: dict) -> CommandResults:
         outputs_key_field="id",
         outputs=alerts,
         readable_output=readable,
-        raw_response=response,
-    )
-
-
-def create_incident_command(client: Client, args: dict) -> CommandResults:
-    alert_ids = argToList(args.get("alert_ids"))
-    if not alert_ids:
-        raise DemistoException("alert_ids must contain at least one Vision alert id.")
-    severity = choice_list(args.get("severity"), SEVERITIES, "severity")
-    if len(severity) != 1:
-        raise DemistoException(f"severity must be one of: {', '.join(SEVERITIES)}.")
-
-    response = client.create_incident(
-        title=args["title"],
-        reason=args["reason"],
-        severity=severity[0],
-        alert_ids=alert_ids,
-        service=args["service"],
-    )
-    incident = response.get("data") or {}
-
-    return CommandResults(
-        outputs_prefix=f"{OUTPUT_PREFIX}.Incident",
-        outputs_key_field="id",
-        outputs=incident,
-        readable_output=tableToMarkdown(
-            f"Created Cyble Vision incident {incident.get('id')}",
-            incident_row(incident),
-            headers=INCIDENT_HEADERS,
-            headerTransform=string_to_table_header,
-            removeNull=True,
-        ),
         raw_response=response,
     )
 
@@ -670,7 +633,6 @@ def main() -> None:  # pragma: no cover
         "cyble-im-incident-list": list_incidents_command,
         "cyble-im-incident-get": get_incident_command,
         "cyble-im-incident-alerts-list": list_incident_alerts_command,
-        "cyble-im-incident-create": create_incident_command,
         "cyble-im-incident-status-update": update_incident_status_command,
     }
 
