@@ -592,54 +592,6 @@ def test_get_mapping_fields():
     assert set(fields["Cyble Incident"]) == {"status", "resolution", "reason"}
 
 
-def test_update_remote_system_resolution_only_on_closed(client, requests_mock):
-    requests_mock.post(
-        API + "/incident/details",
-        json={"success": True, "data": {"incidentInfo": {**INFO, "status": "CLOSED", "resolution": "REMEDIATION_DONE"}}},
-    )
-    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
-
-    update_remote_system_command(
-        client,
-        {
-            "remoteId": "CY0001",
-            "incidentChanged": True,
-            "status": IncidentStatus.ACTIVE,
-            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
-            "data": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED"},
-        },
-        {},
-    )
-
-    assert update.last_request.json() == {"incidentId": "CY0001", "status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED"}
-
-
-def test_update_remote_system_resolution_only_on_open_incident(client, requests_mock):
-    """Any resolution change is sent, with the incident's current status."""
-    requests_mock.post(
-        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "UNDER_REVIEW"}}}
-    )
-    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
-
-    update_remote_system_command(
-        client,
-        {
-            "remoteId": "CY0001",
-            "incidentChanged": True,
-            "status": IncidentStatus.ACTIVE,
-            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
-            "data": {"status": "UNDER_REVIEW"},
-        },
-        {},
-    )
-
-    assert update.last_request.json() == {
-        "incidentId": "CY0001",
-        "status": "UNDER_REVIEW",
-        "resolution": "REMEDIATION_NOT_REQUIRED",
-    }
-
-
 @pytest.mark.parametrize("new_status", ["UNDER_REVIEW", "REJECTED", "PUBLISHED", "DRAFT", "OPEN"])
 def test_update_remote_system_any_status_with_reason(client, requests_mock, new_status):
     """Cyble IM Status set to any status is sent with Cyble IM Status Change Reason; a stale resolution is not."""
@@ -661,6 +613,54 @@ def test_update_remote_system_any_status_with_reason(client, requests_mock, new_
     )
 
     assert update.last_request.json() == {"incidentId": "CY0001", "status": new_status, "reason": "Needs another look"}
+
+
+@pytest.mark.parametrize("current_status", ["UNDER_REVIEW", "CLOSED"])
+def test_update_remote_system_resolution_alone_is_not_sent(client, requests_mock, current_status):
+    """Vision needs a status with a resolution and refuses the same status, so a resolution alone cannot be sent."""
+    details = requests_mock.post(API + "/incident/details", json={})
+    update = requests_mock.put(API + "/incident/status", json={})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
+            "data": {"status": current_status, "resolution": "REMEDIATION_NOT_REQUIRED"},
+        },
+        {},
+    )
+
+    assert not details.called
+    assert not update.called
+
+
+def test_update_remote_system_status_with_resolution(client, requests_mock):
+    requests_mock.post(
+        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "IN_PROGRESS"}}}
+    )
+    update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
+
+    update_remote_system_command(
+        client,
+        {
+            "remoteId": "CY0001",
+            "incidentChanged": True,
+            "status": IncidentStatus.ACTIVE,
+            "delta": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED", "reason": "Duplicate"},
+            "data": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED", "reason": "Duplicate"},
+        },
+        {},
+    )
+
+    assert update.last_request.json() == {
+        "incidentId": "CY0001",
+        "status": "CLOSED",
+        "resolution": "REMEDIATION_NOT_REQUIRED",
+        "reason": "Duplicate",
+    }
 
 
 def test_update_remote_system_reason_alone_is_not_sent(client, requests_mock):

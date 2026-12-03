@@ -616,29 +616,31 @@ def update_remote_system_command(client: Client, args: dict, params: dict) -> st
         return incident_id
 
     status, resolution, reason = None, None, None
-    closed_in_cortex = False
     mapped_status = str(delta.get("status") or "").upper()
     mapped_resolution = str(delta.get("resolution") or data.get("resolution") or "").upper()
     if parsed.inc_status == IncidentStatus.DONE and argToBoolean(params.get("close_out", False)):
-        status, closed_in_cortex = "CLOSED", True
+        status = "CLOSED"
         resolution = close_resolution(delta, data)
         reason = delta.get("closeNotes") or data.get("closeNotes") or "Closed in Cortex."
-    elif mapped_status in STATUSES or ("resolution" in delta and mapped_resolution in RESOLUTIONS):
-        # A status or resolution set in Cortex (Cyble IM Status / Cyble IM Resolution), sent with the
-        # status change reason typed alongside it (Cyble IM Status Change Reason).
-        status = mapped_status if mapped_status in STATUSES else str(data.get("status") or "").upper()
+    elif mapped_status in STATUSES:
+        # A status set in Cortex (Cyble IM Status), with the resolution (Cyble IM Resolution) and the
+        # reason typed alongside it (Cyble IM Status Change Reason). Vision takes a resolution only as part
+        # of a status change: the status is required, and setting the status the incident already has is refused.
+        status = mapped_status
         if "resolution" in delta or status == "CLOSED":
             resolution = mapped_resolution if mapped_resolution in RESOLUTIONS else None
         reason = delta.get("reason") or data.get("reason") or None
     if status not in STATUSES:
-        demisto.debug(f"Nothing sent for {incident_id}: no Vision status or resolution change, and not closed in Cortex.")
+        demisto.debug(
+            f"Nothing sent for {incident_id}: Vision only takes a status change (with an optional resolution and reason) "
+            f"or a Cortex close. Changed fields: {list(delta)}."
+        )
         return incident_id
 
     # Skip when Vision already has this, so a change mirrored in from Vision (such as a close) is not sent back.
     current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {})
-    same_resolution = closed_in_cortex or not resolution or current.get("resolution") == resolution
-    if current.get("status") == status and same_resolution:
-        demisto.debug(f"Incident {incident_id} is already {status} {resolution or ''} in Vision")
+    if current.get("status") == status:
+        demisto.debug(f"Incident {incident_id} is already {status} in Vision; Vision refuses a change to the same status")
         return incident_id
 
     client.update_incident_status(incident_id, status=status, reason=reason, resolution=resolution)

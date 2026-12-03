@@ -59,9 +59,8 @@ Set **Incident Mirroring Direction** on the instance. Mirroring applies to incid
 
 - **Incoming (Vision to Cortex):** status, severity and the other incident fields, plus new Vision comments as war room notes. When Vision closes the incident, the Cortex incident is closed too (if **Close the Cortex incident when it is closed in Cyble Vision** is selected): `REMEDIATION_DONE` becomes the close reason *Resolved*, `REMEDIATION_NOT_REQUIRED` becomes *Other*.
 - **Outgoing (Cortex to Vision)**, through the **Cyble Incident Management - Outgoing Mapper**:
-  - Changing **Cyble IM Status** to any Vision status sends that status.
-  - Changing **Cyble IM Resolution** sends that resolution, with the incident's current status.
-  - **Cyble IM Status Change Reason**, filled in the same edit, is sent as the reason. A reason on its own is not sent.
+  - Changing **Cyble IM Status** sends that status. Vision decides which status changes are allowed (for example, a `DRAFT` incident cannot go straight to `IN_PROGRESS`) and refuses a change to the status the incident already has.
+  - **Cyble IM Resolution** and **Cyble IM Status Change Reason**, filled in the same edit as the status change, are sent with it. Vision takes a resolution and a reason only as part of a status change, so changing them alone sends nothing; a resolution is normally set when the status changes to `CLOSED`.
   - Closing the incident in Cortex closes it in Vision (if **Close the Cyble Vision incident when it is closed in Cortex** is selected). The close reason *Resolved* becomes `REMEDIATION_DONE` and any other reason `REMEDIATION_NOT_REQUIRED`; the close notes are sent as the reason.
   - Severity, title and other fields cannot be changed through the Vision API and stay in Cortex.
 - Comments added in Cortex are not sent to Vision.
