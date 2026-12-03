@@ -342,24 +342,21 @@ def test_fetch_falls_back_to_created_at(client, requests_mock):
 
 
 def test_fetch_all_statuses_when_none_picked(client, requests_mock):
-    """No status picked: no status filter, and an incident is new from its creation."""
+    """No status picked: no status filter, and an incident is new from its publish time, so one created long ago
+    but published in this window (what a customer's key sees) is fetched."""
     requests_mock.post(
         INCIDENTS_URL,
         json=list_response(
-            incident("DRAFT1", None, status="UNDER_REVIEW", created_at="2026-11-20T00:10:00.000Z"),
-            incident("OLD", "2026-11-20T00:20:00.000Z", created_at="2026-10-01T00:00:00.000Z"),
+            incident("NEW1", None, status="OPEN", created_at="2026-11-20T00:10:00.000Z"),
+            incident("LATE", "2026-11-20T00:20:00.000Z", created_at="2026-10-01T00:00:00.000Z"),
         ),
     )
-    params = {**FETCH_PARAMS, "fetch_status": ""}
 
-    _, incidents = fetch_incidents(client, params, {"window_from": "2026-11-20T00:00:00.000Z"})
+    _, incidents = fetch_incidents(client, {**FETCH_PARAMS, "fetch_status": ""}, {"window_from": "2026-11-20T00:00:00.000Z"})
 
     assert all("status" not in c for c in requests_mock.last_request.json()["where"]["AND"])
-    # OLD was created before the window, so it was fetched then (under review); its publishing is an update.
-    assert [i["dbotMirrorId"] for i in incidents] == ["DRAFT1"]
-    raw = json.loads(incidents[0]["rawJSON"])
-    assert raw["occurred_at"] == "2026-11-20T00:10:00.000Z"
-    assert raw["published_at"] is None
+    assert [i["dbotMirrorId"] for i in incidents] == ["NEW1", "LATE"]
+    assert json.loads(incidents[1]["rawJSON"])["occurred_at"] == "2026-11-20T00:20:00.000Z"
 
 
 def test_fetch_from_creation_when_under_review_picked(client, requests_mock):
@@ -561,55 +558,68 @@ def test_get_mapping_fields():
     assert set(fields["Cyble Incident"]) == {"status", "resolution", "reason"}
 
 
-@pytest.mark.parametrize("new_status", ["UNDER_REVIEW", "REJECTED", "PUBLISHED", "DRAFT", "OPEN"])
-def test_update_remote_system_any_status_with_reason(client, requests_mock, new_status):
-    """Cyble IM Status set to any status is sent with Cyble IM Status Change Reason; a stale resolution is not."""
-    requests_mock.post(
-        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "IN_PROGRESS"}}}
-    )
+@pytest.fixture
+def integration_context(mocker):
+    store: dict = {}
+    mocker.patch("CybleIncidentManagement.get_integration_context", side_effect=lambda: store)
+    mocker.patch("CybleIncidentManagement.set_integration_context", side_effect=lambda ctx: store.update(ctx))
+    return store
+
+
+def status_change_args(new_status, data_extra=None):
+    return {
+        "remoteId": "CY0001",
+        "incidentChanged": True,
+        "status": IncidentStatus.ACTIVE,
+        "delta": {"status": new_status.lower(), "reason": "Needs another look"},
+        "data": {"status": new_status, "reason": "Needs another look", **(data_extra or {})},
+    }
+
+
+@pytest.mark.parametrize(
+    "current, new_status, sent",
+    [
+        ("DRAFT", "UNDER_REVIEW", ["UNDER_REVIEW"]),
+        ("UNDER_REVIEW", "PUBLISHED", ["PUBLISHED"]),
+        ("UNDER_REVIEW", "REJECTED", ["REJECTED"]),
+        ("OPEN", "IN_PROGRESS", ["IN_PROGRESS"]),
+        ("PUBLISHED", "IN_PROGRESS", ["IN_PROGRESS"]),
+    ],
+)
+def test_update_remote_system_allowed_changes(client, requests_mock, integration_context, current, new_status, sent):
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": current}}})
     update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
 
-    update_remote_system_command(
-        client,
-        {
-            "remoteId": "CY0001",
-            "incidentChanged": True,
-            "status": IncidentStatus.ACTIVE,
-            "delta": {"status": new_status.lower(), "reason": "Needs another look"},
-            "data": {"status": new_status, "resolution": "REMEDIATION_DONE", "reason": "Needs another look"},
-        },
-        {},
-    )
+    update_remote_system_command(client, status_change_args(new_status), {})
 
-    assert update.last_request.json() == {"incidentId": "CY0001", "status": new_status, "reason": "Needs another look"}
+    assert [r.json()["status"] for r in update.request_history] == sent
+    assert update.last_request.json()["reason"] == "Needs another look"
+    assert integration_context == {}
 
 
-@pytest.mark.parametrize("current_status", ["UNDER_REVIEW", "CLOSED"])
-def test_update_remote_system_resolution_alone_is_not_sent(client, requests_mock, current_status):
-    """Vision needs a status with a resolution and refuses the same status, so a resolution alone cannot be sent."""
-    details = requests_mock.post(API + "/incident/details", json={})
+@pytest.mark.parametrize(
+    "current, new_status, message",
+    [
+        ("DRAFT", "IN_PROGRESS", "Vision does not allow DRAFT to IN_PROGRESS. From DRAFT it allows: UNDER_REVIEW."),
+        ("IN_PROGRESS", "OPEN", "Vision does not allow IN_PROGRESS to OPEN. From IN_PROGRESS it allows: CLOSED."),
+        ("CLOSED", "IN_PROGRESS", "Vision does not allow CLOSED to IN_PROGRESS. CLOSED cannot be changed."),
+        ("IN_PROGRESS", "CLOSED", "Vision needs a resolution to close an incident."),
+    ],
+)
+def test_update_remote_system_refused_before_sending(client, requests_mock, integration_context, current, new_status, message):
+    """A change Vision does not allow is not sent; it is kept to be reported on the next sync."""
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": current}}})
     update = requests_mock.put(API + "/incident/status", json={})
 
-    update_remote_system_command(
-        client,
-        {
-            "remoteId": "CY0001",
-            "incidentChanged": True,
-            "status": IncidentStatus.ACTIVE,
-            "delta": {"resolution": "REMEDIATION_NOT_REQUIRED"},
-            "data": {"status": current_status, "resolution": "REMEDIATION_NOT_REQUIRED"},
-        },
-        {},
-    )
+    assert update_remote_system_command(client, status_change_args(new_status), {}) == "CY0001"
 
-    assert not details.called
     assert not update.called
+    assert integration_context["refused_changes"]["CY0001"]["status"] == new_status
+    assert integration_context["refused_changes"]["CY0001"]["message"].startswith(message)
 
 
-def test_update_remote_system_status_with_resolution(client, requests_mock):
-    requests_mock.post(
-        API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "IN_PROGRESS"}}}
-    )
+def test_update_remote_system_close_from_open_goes_through_in_progress(client, requests_mock, integration_context):
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "OPEN"}}})
     update = requests_mock.put(API + "/incident/status", json={"success": True, "data": {}})
 
     update_remote_system_command(
@@ -617,19 +627,57 @@ def test_update_remote_system_status_with_resolution(client, requests_mock):
         {
             "remoteId": "CY0001",
             "incidentChanged": True,
-            "status": IncidentStatus.ACTIVE,
-            "delta": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED", "reason": "Duplicate"},
-            "data": {"status": "CLOSED", "resolution": "REMEDIATION_NOT_REQUIRED", "reason": "Duplicate"},
+            "status": IncidentStatus.DONE,
+            "delta": {"closeReason": "Resolved", "closeNotes": "Done"},
         },
-        {},
+        {"close_out": "true"},
     )
 
-    assert update.last_request.json() == {
-        "incidentId": "CY0001",
-        "status": "CLOSED",
-        "resolution": "REMEDIATION_NOT_REQUIRED",
-        "reason": "Duplicate",
+    assert [r.json() for r in update.request_history] == [
+        {"incidentId": "CY0001", "status": "IN_PROGRESS", "reason": "Done"},
+        {"incidentId": "CY0001", "status": "CLOSED", "reason": "Done", "resolution": "REMEDIATION_DONE"},
+    ]
+
+
+@pytest.mark.parametrize("status_code", [400, 403])
+def test_update_remote_system_refused_by_vision_is_not_retried(client, requests_mock, integration_context, status_code):
+    """Vision's refusal (400 rule, 403 role) is remembered instead of raised, so Cortex does not retry every minute."""
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "OPEN"}}})
+    requests_mock.put(
+        API + "/incident/status",
+        status_code=status_code,
+        json={"error": {"statusCode": status_code, "message": "Forbidden", "details": {"message": "Not allowed for CTIA users"}}},
+    )
+
+    assert update_remote_system_command(client, status_change_args("IN_PROGRESS"), {}) == "CY0001"
+
+    assert integration_context["refused_changes"]["CY0001"] == {"status": "IN_PROGRESS", "message": "Not allowed for CTIA users"}
+
+
+def test_update_remote_system_server_error_is_retried(client, requests_mock, integration_context):
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "OPEN"}}})
+    requests_mock.put(API + "/incident/status", status_code=500, json={"error": {"statusCode": 500}})
+
+    with pytest.raises(Exception):
+        update_remote_system_command(client, status_change_args("IN_PROGRESS"), {})
+    assert integration_context == {}
+
+
+def test_refused_change_is_reported_on_next_sync(client, requests_mock, integration_context):
+    integration_context["refused_changes"] = {
+        "CY0001": {"status": "IN_PROGRESS", "message": "Status cannot be updated from DRAFT to IN_PROGRESS"}
     }
+    requests_mock.post(INCIDENTS_URL, json=list_response())
+    requests_mock.post(API + "/incident/details", json={"success": True, "data": {"incidentInfo": {**INFO, "status": "DRAFT"}}})
+
+    modified = get_modified_remote_data_command(client, {"lastUpdate": "2026-11-20T00:00:00Z"})
+    result = get_remote_data_command(client, {"id": "CY0001", "lastUpdate": "2026-11-20T00:00:00Z"}, {})
+
+    assert modified.modified_incident_ids == ["CY0001"]
+    assert result.mirrored_object["status"] == "DRAFT"  # Cyble IM Status shows Vision's status again
+    assert "did not accept the change to IN_PROGRESS" in result.entries[-1]["Contents"]
+    assert "Status cannot be updated from DRAFT to IN_PROGRESS" in result.entries[-1]["Contents"]
+    assert integration_context["refused_changes"] == {}
 
 
 def test_update_remote_system_reason_alone_is_not_sent(client, requests_mock):

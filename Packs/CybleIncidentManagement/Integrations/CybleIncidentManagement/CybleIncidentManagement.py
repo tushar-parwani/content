@@ -368,8 +368,12 @@ def fetch_statuses(params: dict) -> list[str]:
 
 
 def fetched_from_creation(params: dict) -> bool:
-    statuses = fetch_statuses(params)
-    return not statuses or bool(PRE_PUBLISH_STATUSES & set(statuses))
+    """True only when DRAFT or UNDER_REVIEW is picked, which only a Cyble analyst's key can see.
+
+    A customer's key sees an incident once Cyble publishes it, possibly days after it was created, so by
+    default an incident is new from its publish time; judging by creation time would skip late-published ones.
+    """
+    return bool(PRE_PUBLISH_STATUSES & set(fetch_statuses(params)))
 
 
 def first_seen_time(incident: dict, from_creation: bool) -> datetime | None:
@@ -498,6 +502,8 @@ def get_modified_remote_data_command(client: Client, args: dict) -> GetModifiedR
                 ids.append(incident["id"])
         if len(incidents) < MAX_PAGE_SIZE:
             break
+    # Incidents with a refused change are synced once more, to report it and show Vision's status again.
+    ids.extend(i for i in refused_changes() if i not in ids)
     demisto.debug(f"{len(ids)} of {listed} listed incidents modified in Vision since {last_update}: {ids}")
     return GetModifiedRemoteDataResponse(ids)
 
@@ -545,6 +551,9 @@ def get_remote_data_command(client: Client, args: dict, params: dict) -> GetRemo
     incident["attachments"] = data.get("attachments") or []
 
     entries = comment_entries(data.get("comments") or [], since)
+    refused = pop_refused_change(incident_id)
+    if refused:
+        entries.append(refused_change_entry(refused, incident.get("status")))
     if incident.get("status") == "CLOSED" and argToBoolean(params.get("close_incident", False)):
         entries.append(close_entry(incident))
 
@@ -560,6 +569,73 @@ def close_resolution(delta: dict, data: dict) -> str:
     """Vision resolution for a Cortex close reason: Resolved means remediation was done."""
     close_reason = delta.get("closeReason") or data.get("closeReason") or ""
     return "REMEDIATION_DONE" if close_reason == "Resolved" else "REMEDIATION_NOT_REQUIRED"
+
+
+# Status changes Vision allows (from -> to). DRAFT -> UNDER_REVIEW -> PUBLISHED / REJECTED is Cyble's review
+# (Cyble analysts only); OPEN -> IN_PROGRESS -> CLOSED is the customer's flow, and CLOSED needs a resolution.
+ALLOWED_STATUS_CHANGES = {
+    "DRAFT": {"UNDER_REVIEW"},
+    "UNDER_REVIEW": {"PUBLISHED", "REJECTED"},
+    "OPEN": {"IN_PROGRESS"},
+    "IN_PROGRESS": {"CLOSED"},
+}
+# A published incident is OPEN for the customer (filtering on PUBLISHED returns incidents shown as OPEN).
+CUSTOMER_OPEN_STATUSES = {"OPEN", "PUBLISHED"}
+
+
+def status_change_steps(current: str | None, target: str, resolution: str | None) -> list[str] | str:
+    """The status updates that take an incident from `current` to `target`, or why Vision would refuse it."""
+    if target == "CLOSED" and not resolution:
+        return "Vision needs a resolution to close an incident. Set Cyble IM Resolution, then Cyble IM Status."
+    if not current:
+        return [target]  # the API left the status out; Vision decides
+    if target in ALLOWED_STATUS_CHANGES.get("OPEN" if current in CUSTOMER_OPEN_STATUSES else current, set()):
+        return [target]
+    if target == "CLOSED" and current in CUSTOMER_OPEN_STATUSES:
+        return ["IN_PROGRESS", "CLOSED"]  # Vision closes only from IN_PROGRESS
+    allowed = ALLOWED_STATUS_CHANGES.get("OPEN" if current in CUSTOMER_OPEN_STATUSES else current)
+    return f"Vision does not allow {current} to {target}. " + (
+        f"From {current} it allows: {', '.join(sorted(allowed))}." if allowed else f"{current} cannot be changed."
+    )
+
+
+def api_error_message(error: DemistoException) -> str:
+    """The message of a refused API call, such as 'Status cannot be updated from DRAFT to IN_PROGRESS'."""
+    try:
+        details = error.res.json().get("error") or {}
+        message = (details.get("details") or {}).get("message") or details.get("message")
+        return "; ".join(message) if isinstance(message, list) else str(message)
+    except Exception:
+        return f"HTTP {error.res.status_code}"
+
+
+def refused_changes() -> dict:
+    return get_integration_context().get("refused_changes") or {}
+
+
+def remember_refused_change(incident_id: str, status: str, message: str) -> None:
+    demisto.debug(f"Change of {incident_id} to {status} refused: {message}")
+    context = get_integration_context()
+    context.setdefault("refused_changes", {})[incident_id] = {"status": status, "message": message}
+    set_integration_context(context)
+
+
+def pop_refused_change(incident_id: str) -> dict | None:
+    context = get_integration_context()
+    refused = (context.get("refused_changes") or {}).pop(incident_id, None)
+    if refused:
+        set_integration_context(context)
+    return refused
+
+
+def refused_change_entry(refused: dict, vision_status: str | None) -> dict:
+    now = f"Cyble IM Status shows the status in Vision again: {vision_status}." if vision_status else ""
+    return {
+        "Type": EntryType.NOTE,
+        "ContentsFormat": EntryFormat.MARKDOWN,
+        "Contents": f"**Cyble Vision did not accept the change to {refused['status']}.** {refused['message']} {now}".strip(),
+        "Note": True,
+    }
 
 
 def update_remote_system_command(client: Client, args: dict, params: dict) -> str:
@@ -601,13 +677,26 @@ def update_remote_system_command(client: Client, args: dict, params: dict) -> st
         return incident_id
 
     # Skip when Vision already has this, so a change mirrored in from Vision (such as a close) is not sent back.
-    current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {})
-    if current.get("status") == status:
+    current = flatten_incident(client.get_incident(incident_id, INCIDENT_SELECT).get("data") or {}).get("status")
+    if current == status:
         demisto.debug(f"Incident {incident_id} is already {status} in Vision; Vision refuses a change to the same status")
         return incident_id
 
-    client.update_incident_status(incident_id, status=status, reason=reason, resolution=resolution)
-    demisto.debug(f"Set incident {incident_id} to {status} {resolution or ''} in Vision")
+    # A refused change is reported in the war room on the next sync instead of being retried every minute.
+    steps = status_change_steps(current, status, resolution)
+    if isinstance(steps, str):
+        remember_refused_change(incident_id, status, steps)
+        return incident_id
+    try:
+        for step in steps:
+            client.update_incident_status(
+                incident_id, status=step, reason=reason, resolution=resolution if step == "CLOSED" else None
+            )
+            demisto.debug(f"Set incident {incident_id} to {step} {resolution if step == 'CLOSED' else ''} in Vision")
+    except DemistoException as e:
+        if e.res is None or e.res.status_code not in (400, 403, 404, 409, 422):
+            raise  # network or server errors are retried by Cortex
+        remember_refused_change(incident_id, status, api_error_message(e))
     return incident_id
 
 

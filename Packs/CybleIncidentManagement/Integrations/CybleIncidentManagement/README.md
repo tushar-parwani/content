@@ -29,8 +29,9 @@ The API key needs access to the Cyble Vision Incident Management service.
 
 Each fetch reads the Vision incidents updated since the previous fetch and creates a Cortex incident (an alert in Cortex XSIAM) of type **Cyble Incident** for each one that is new since then.
 
-- All 7 Vision statuses can be fetched: `OPEN`, `IN_PROGRESS`, `CLOSED`, `UNDER_REVIEW`, `REJECTED`, `PUBLISHED` and `DRAFT`. Leaving **Statuses to fetch**, **Severities to fetch** or **Services to fetch** empty fetches all.
-- When `DRAFT` or `UNDER_REVIEW` is fetched (or no status is picked), an incident is fetched when it is created and its incident time is the creation time. Otherwise it is fetched when Cyble publishes it and its incident time is the publish time.
+- All 7 Vision statuses can be picked: `OPEN`, `IN_PROGRESS`, `CLOSED`, `UNDER_REVIEW`, `REJECTED`, `PUBLISHED` and `DRAFT`. Leaving **Statuses to fetch**, **Severities to fetch** or **Services to fetch** empty fetches all.
+- Vision only returns the incidents the API key's user may see. A customer's key sees an incident once Cyble publishes it; `DRAFT`, `UNDER_REVIEW` and `REJECTED` incidents are visible to Cyble analysts only.
+- An incident is fetched when it is published, and its incident time is the publish time, so incidents published days after they were created are not missed. Only when `DRAFT` or `UNDER_REVIEW` is picked explicitly (with a Cyble analyst's key) is an incident fetched when it is created.
 - The filters are checked when the incident is first fetched. An incident that matches a filter only later (for example, raised from MEDIUM to HIGH) is not fetched.
 - Vision severities map to Cortex severities: LOW 1, MEDIUM 2, HIGH 3, CRITICAL 4.
 
@@ -51,7 +52,9 @@ The pack adds the **Cyble Incident** type, a layout and these fields, filled by 
 | Cyble IM Reviewed By | Cyble reviewer |
 | Cyble IM Closed At | When the incident was closed |
 
-**Cyble IM Status Change Reason** is filled in by the analyst, not by Vision: it is sent to Vision as the reason for a status or resolution change made in the same edit.
+**Cyble IM Status Change Reason** is filled in by the analyst, not by Vision: it is sent to Vision as the reason for a status change.
+
+The **Incident Info** tab opens with an **Update status in Cyble Vision** section holding **Cyble IM Status Change Reason**, **Cyble IM Resolution** and **Cyble IM Status**, in the order to fill them.
 
 ## Mirroring
 
@@ -59,11 +62,25 @@ Set **Incident Mirroring Direction** on the instance. Mirroring applies to incid
 
 - **Incoming (Vision to Cortex):** status, severity and the other incident fields, plus new Vision comments as war room notes. When Vision closes the incident, the Cortex incident is closed too (if **Close the Cortex incident when it is closed in Cyble Vision** is selected): `REMEDIATION_DONE` becomes the close reason *Resolved*, `REMEDIATION_NOT_REQUIRED` becomes *Other*.
 - **Outgoing (Cortex to Vision)**, through the **Cyble Incident Management - Outgoing Mapper**:
-  - Changing **Cyble IM Status** sends that status. Vision decides which status changes are allowed (for example, a `DRAFT` incident cannot go straight to `IN_PROGRESS`) and refuses a change to the status the incident already has.
-  - **Cyble IM Resolution** and **Cyble IM Status Change Reason**, filled in the same edit as the status change, are sent with it. Vision takes a resolution and a reason only as part of a status change, so changing them alone sends nothing; a resolution is normally set when the status changes to `CLOSED`.
-  - Closing the incident in Cortex closes it in Vision (if **Close the Cyble Vision incident when it is closed in Cortex** is selected). The close reason *Resolved* becomes `REMEDIATION_DONE` and any other reason `REMEDIATION_NOT_REQUIRED`; the close notes are sent as the reason.
+  - To change the status in Vision, fill **Cyble IM Status Change Reason** and, when closing, **Cyble IM Resolution**, then set **Cyble IM Status**. The status change is sent with the resolution and reason. Vision takes a resolution and a reason only as part of a status change, so changing them alone sends nothing.
+  - Closing the incident in Cortex closes it in Vision (if **Close the Cyble Vision incident when it is closed in Cortex** is selected). The close reason *Resolved* becomes `REMEDIATION_DONE` and any other reason `REMEDIATION_NOT_REQUIRED`; the close notes are sent as the reason. An `OPEN` incident is first set to `IN_PROGRESS`, since Vision closes only from `IN_PROGRESS`.
   - Severity, title and other fields cannot be changed through the Vision API and stay in Cortex.
+  - A change Vision does not allow is not retried: on the next sync a war room note says why, and **Cyble IM Status** shows the status in Vision again.
 - Comments added in Cortex are not sent to Vision.
+
+### Allowed status changes
+
+Vision allows only these status changes; the pack checks them before sending.
+
+| **From** | **To** | **Who** | **Notes** |
+| --- | --- | --- | --- |
+| `DRAFT` | `UNDER_REVIEW` | Cyble analysts (CTIA_L1, CTIA_L2) | |
+| `UNDER_REVIEW` | `PUBLISHED` | Cyble analysts (CTIA_L2) | |
+| `UNDER_REVIEW` | `REJECTED` | Cyble analysts (CTIA_L2) | Sends an incident rejected email. |
+| `OPEN` | `IN_PROGRESS` | Customer users | A published incident is `OPEN` for the customer. |
+| `IN_PROGRESS` | `CLOSED` | Customer users | **A resolution is required.** Cyble analysts cannot close. |
+
+A customer's API key can therefore set `IN_PROGRESS` on an open incident and `CLOSED` (with a resolution) on an in-progress one. Setting the status an incident already has is refused.
 
 ## Commands
 
