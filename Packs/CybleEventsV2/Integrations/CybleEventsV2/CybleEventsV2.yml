@@ -21,13 +21,62 @@ configuration:
   name: incident_collections
   type: 16
   required: false
-  additionalinfo: Type(s) of incidents to fetch.
+  additionalinfo: Vision services to fetch alerts from. Select All collections (or leave empty) to fetch every service the API key is subscribed to.
   options:
-  - Darkweb Marketplaces
-  - Data Breaches
-  - Compromised Endpoints
-  - Compromised Cards
   - All collections
+  - Asset SSL Expiry
+  - Assets
+  - BotShield
+  - Cloud Storage
+  - Code Analysis - Bitbucket
+  - Code Analysis - Docker Hub
+  - Code Analysis - Github
+  - Code Analysis - Postman
+  - Compromised Cards
+  - Compromised Cookies
+  - Compromised Endpoints
+  - Compromised Files
+  - Cyber Newsfeed
+  - Cybercrime Forum Mentions
+  - Cyble Research Labs
+  - Cyble Research Labs Advisory
+  - Darkweb Marketplaces
+  - Data Exposures
+  - Defacement Content
+  - Defacement Keyword
+  - Defacement URL
+  - Discord
+  - Domain Expiry
+  - Domain Watchlist
+  - Executive Monitoring
+  - Hacktivism
+  - I2P Links
+  - Inventory
+  - IoCs
+  - IP Risk Score
+  - Issues Catalog
+  - Leaked Credentials
+  - Malicious Ads
+  - Mobile Apps
+  - Network Vulnerabilities - CVEs
+  - New Ports
+  - News Flash
+  - OSINT
+  - OT/ICS
+  - Pastesite
+  - Phishing Monitoring
+  - Physical Threats
+  - Potential File Leaks
+  - Ransomware Incidents
+  - Ransomware Leaks
+  - Security Posture
+  - Social Media Monitoring
+  - Subdomains
+  - Suspicious Domains
+  - Telegram Mentions
+  - Tor Links
+  - Vulnerability Intelligence
+  - Web Application Discovery
   hidden: false
   section: Collect
 - display: Severity

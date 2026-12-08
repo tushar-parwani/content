@@ -34,6 +34,7 @@ try:
     from CybleEventsV2 import (
         get_alert_by_id,
         get_fetch_service_list,
+        SERVICE_BY_DISPLAY_NAME,
         get_fetch_severities,
         cyble_events,
         get_headers,
@@ -707,6 +708,33 @@ class TestGetFetchServiceList:
             result = get_fetch_service_list(mock_client, [display_name], "url", "token")
             assert len(result) == 1
             assert result[0] == expected_service_name
+
+    def test_all_vision_services_are_options(self):
+        """Every Vision service can be picked by its display name; the old Data Breaches name still works."""
+        mock_client = Mock()
+
+        result = get_fetch_service_list(
+            mock_client,
+            ["Telegram Mentions", "Leaked Credentials", "Mobile Apps", "Data Exposures", "Data Breaches"],
+            "url",
+            "token",
+        )
+
+        assert result == ["telegram_mentions", "leaked_credentials", "mobile_apps", "darkweb_data_breaches"]
+        mock_client.get_all_services.assert_not_called()
+
+    def test_parameter_options_match_mapping(self):
+        """The yml options and the code mapping list the same services."""
+        import os
+
+        import yaml
+
+        with open(os.path.join(os.path.dirname(__file__), "CybleEventsV2.yml")) as f:
+            params = yaml.safe_load(f)["configuration"]
+        options = next(p for p in params if p["name"] == "incident_collections")["options"]
+
+        assert set(options) == (set(SERVICE_BY_DISPLAY_NAME) - {"Data Breaches"}) | {"All collections"}
+        assert len(SERVICE_BY_DISPLAY_NAME) == 54
 
     def test_case_insensitive_mapping(self):
         """Test that service mapping uses exact case match (not case-insensitive)."""

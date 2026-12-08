@@ -903,6 +903,66 @@ def fetch_subscribed_services(client, method, base_url, token):
     return service_name_list
 
 
+# Vision service for each option of the "Collections to fetch" parameter (the service's display name in Vision).
+SERVICE_BY_DISPLAY_NAME = {
+    "Asset SSL Expiry": "ssl_expiry",
+    "Assets": "assets",
+    "BotShield": "botnet",
+    "Cloud Storage": "cloud_storage",
+    "Code Analysis - Bitbucket": "bit_bucket",
+    "Code Analysis - Docker Hub": "docker",
+    "Code Analysis - Github": "github",
+    "Code Analysis - Postman": "postman",
+    "Compromised Cards": "compromised_cards",
+    "Compromised Cookies": "compromised_endpoints_cookies",
+    "Compromised Endpoints": "stealer_logs",
+    "Compromised Files": "compromised_files",
+    "Cyber Newsfeed": "news_feed",
+    "Cybercrime Forum Mentions": "cyber_crime_forums",
+    "Cyble Research Labs": "cyble_research_labs",
+    "Cyble Research Labs Advisory": "advisory",
+    "Darkweb Marketplaces": "darkweb_marketplaces",
+    "Data Exposures": "darkweb_data_breaches",
+    "Defacement Content": "defacement_content",
+    "Defacement Keyword": "defacement_keyword",
+    "Defacement URL": "defacement_url",
+    "Discord": "discord",
+    "Domain Expiry": "domain_expiry",
+    "Domain Watchlist": "domain_watchlist",
+    "Executive Monitoring": "executive_monitoring",
+    "Hacktivism": "hacktivism",
+    "I2P Links": "i2p",
+    "Inventory": "inventory",
+    "IoCs": "iocs",
+    "IP Risk Score": "ip_risk_score",
+    "Issues Catalog": "vulnerability",
+    "Leaked Credentials": "leaked_credentials",
+    "Malicious Ads": "malicious_ads",
+    "Mobile Apps": "mobile_apps",
+    "Network Vulnerabilities - CVEs": "new_vulnerability",
+    "New Ports": "new_port",
+    "News Flash": "flash_report",
+    "OSINT": "osint",
+    "OT/ICS": "ot_ics",
+    "Pastesite": "pastebin",
+    "Phishing Monitoring": "phishing",
+    "Physical Threats": "physical_threats",
+    "Potential File Leaks": "potential_file_leaks",
+    "Ransomware Incidents": "ransomware_updates",
+    "Ransomware Leaks": "darkweb_ransomware",
+    "Security Posture": "security_posture",
+    "Social Media Monitoring": "social_media_monitoring",
+    "Subdomains": "subdomains",
+    "Suspicious Domains": "suspicious_domains",
+    "Telegram Mentions": "telegram_mentions",
+    "Tor Links": "tor_links",
+    "Vulnerability Intelligence": "product_vulnerability",
+    "Web Application Discovery": "web_applications",
+    # Earlier name of the Data Exposures option, kept so instances configured with it still fetch it.
+    "Data Breaches": "darkweb_data_breaches",
+}
+
+
 def get_fetch_service_list(client, incident_collections, service_url, token):
     """
     Determines the list of services to fetch based on provided incident collections.
@@ -914,19 +974,15 @@ def get_fetch_service_list(client, incident_collections, service_url, token):
         token: The API access token.
 
     If specific incident collections are provided (excluding "All collections"),
-    it appends corresponding service names to `fetch_services`. Otherwise, it fetches
+    it maps each one to its Vision service name (unknown names are skipped). Otherwise, it fetches
     all services using the client.
     """
-    fetch_services = []
+    fetch_services: list[str] = []
     if len(incident_collections) > 0 and "All collections" not in incident_collections:
-        if "Darkweb Marketplaces" in incident_collections:
-            fetch_services.append("darkweb_marketplaces")
-        if "Data Breaches" in incident_collections:
-            fetch_services.append("darkweb_data_breaches")
-        if "Compromised Endpoints" in incident_collections:
-            fetch_services.append("stealer_logs")
-        if "Compromised Cards" in incident_collections:
-            fetch_services.append("compromised_cards")
+        for collection in incident_collections:
+            service = SERVICE_BY_DISPLAY_NAME.get(collection)
+            if service and service not in fetch_services:
+                fetch_services.append(service)
     else:
         subscribed_services = client.get_all_services(token, service_url)
         if subscribed_services:
